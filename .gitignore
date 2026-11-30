@@ -1,0 +1,21 @@
+
+# Visual Studio temporary files
+.vs/
+**/.vs/
+
+# Build output
+Debug/
+Release/
+x64/
+x86/
+
+# Compiled files
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.idb
+*.tlog/
+
+# User-specific Visual Studio files
+*.vcxproj.user
