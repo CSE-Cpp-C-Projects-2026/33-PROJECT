@@ -1,0 +1,5 @@
+# Ignore compiled C++ executable files
+*.exe
+
+# Ignore VS Code local settings
+.vscode/
