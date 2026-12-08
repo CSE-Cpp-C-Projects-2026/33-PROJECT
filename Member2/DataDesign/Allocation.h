@@ -1,4 +1,3 @@
-
 #ifndef ALLOCATION_H
 #define ALLOCATION_H
 
@@ -18,31 +17,22 @@ private:
     string status;
 
 public:
-
     // Default constructor
     Allocation()
+        : allocationId(""), studentId(""), roomId(""),
+          allocationDate(""), checkInDate(""), checkOutDate(""),
+          status("Pending")
     {
-        allocationId = "";
-        studentId = "";
-        roomId = "";
-        allocationDate = "";
-        checkInDate = "";
-        checkOutDate = "";
-        status = "Pending";
     }
 
     // Parameterized constructor
     Allocation(string aId, string sId, string rId,
                string aDate, string inDate,
                string outDate, string allocationStatus)
+        : allocationId(aId), studentId(sId), roomId(rId),
+          allocationDate(aDate), checkInDate(inDate),
+          checkOutDate(outDate), status(allocationStatus)
     {
-        allocationId = aId;
-        studentId = sId;
-        roomId = rId;
-        allocationDate = aDate;
-        checkInDate = inDate;
-        checkOutDate = outDate;
-        status = allocationStatus;
     }
 
     // Validate allocation details
@@ -69,6 +59,12 @@ public:
             return false;
         }
 
+        if (status == "Completed" &&
+            (checkInDate.empty() || checkOutDate.empty()))
+        {
+            return false;
+        }
+
         return true;
     }
 
@@ -85,24 +81,40 @@ public:
         cout << "Status: " << status << endl;
     }
 
-    string getAllocationId() const
+    // Getters
+    string getAllocationId() const { return allocationId; }
+    string getStudentId() const { return studentId; }
+    string getRoomId() const { return roomId; }
+    string getAllocationDate() const { return allocationDate; }
+    string getCheckInDate() const { return checkInDate; }
+    string getCheckOutDate() const { return checkOutDate; }
+    string getStatus() const { return status; }
+
+    // Setters and state helpers
+    void setCheckInDate(const string& date) { this->checkInDate = date; }
+    void setCheckOutDate(const string& date) { this->checkOutDate = date; }
+    void setStatus(const string& newStatus) { this->status = newStatus; }
+
+    void checkIn(const string& date)
     {
-        return allocationId;
+        this->checkInDate = date;
+        this->status = "Active";
     }
 
-    string getStudentId() const
+    void checkOut(const string& date)
     {
-        return studentId;
+        this->checkOutDate = date;
+        this->status = "Completed";
     }
 
-    string getRoomId() const
+    void cancel()
     {
-        return roomId;
+        this->status = "Cancelled";
     }
 
-    string getStatus() const
+    bool operator==(const Allocation& other) const
     {
-        return status;
+        return this->allocationId == other.allocationId;
     }
 };
 

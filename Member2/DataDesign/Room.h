@@ -1,4 +1,3 @@
-
 #ifndef ROOM_H
 #define ROOM_H
 
@@ -19,33 +18,20 @@ private:
     string status;
 
 public:
-
     // Default constructor
     Room()
+        : roomId(""), hostelId(""), floorNumber(0), roomNumber(0),
+          roomType(""), capacity(0), facilities(""), status("Available")
     {
-        roomId = "";
-        hostelId = "";
-        floorNumber = 0;
-        roomNumber = 0;
-        roomType = "";
-        capacity = 0;
-        facilities = "";
-        status = "Available";
     }
 
     // Parameterized constructor
     Room(string rId, string hId, int floor,
          int number, string type, int cap,
          string facility, string roomStatus)
+        : roomId(rId), hostelId(hId), floorNumber(floor), roomNumber(number),
+          roomType(type), capacity(cap), facilities(facility), status(roomStatus)
     {
-        roomId = rId;
-        hostelId = hId;
-        floorNumber = floor;
-        roomNumber = number;
-        roomType = type;
-        capacity = cap;
-        facilities = facility;
-        status = roomStatus;
     }
 
     // Validate room details
@@ -87,14 +73,31 @@ public:
         cout << "Status: " << status << endl;
     }
 
-    string getRoomId() const
+    // Getters
+    string getRoomId() const { return roomId; }
+    string getHostelId() const { return hostelId; }
+    int getFloorNumber() const { return floorNumber; }
+    int getRoomNumber() const { return roomNumber; }
+    string getRoomType() const { return roomType; }
+    int getCapacity() const { return capacity; }
+    string getFacilities() const { return facilities; }
+    string getStatus() const { return status; }
+
+    // Setters
+    void setStatus(const string& newStatus) { this->status = newStatus; }
+    void setFacilities(const string& newFacilities) { this->facilities = newFacilities; }
+    void setCapacity(int newCapacity) { this->capacity = newCapacity; }
+    void setRoomType(const string& newType) { this->roomType = newType; }
+
+    // Operator overloading for sorting and comparison
+    bool operator<(const Room& other) const
     {
-        return roomId;
+        return this->roomId < other.roomId;
     }
 
-    int getCapacity() const
+    bool operator==(const Room& other) const
     {
-        return capacity;
+        return this->roomId == other.roomId;
     }
 };
 

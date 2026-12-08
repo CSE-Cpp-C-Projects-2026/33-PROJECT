@@ -1,4 +1,3 @@
-
 #ifndef PAYMENT_H
 #define PAYMENT_H
 
@@ -18,31 +17,22 @@ private:
     string status;
 
 public:
-
     // Default constructor
     Payment()
+        : paymentId(""), feeId(""), studentId(""),
+          paymentDate(""), amountPaid(0.0), paymentMethod(""),
+          status("Pending")
     {
-        paymentId = "";
-        feeId = "";
-        studentId = "";
-        paymentDate = "";
-        amountPaid = 0;
-        paymentMethod = "";
-        status = "Pending";
     }
 
     // Parameterized constructor
     Payment(string pId, string fId, string sId,
             string date, double amount,
             string method, string paymentStatus)
+        : paymentId(pId), feeId(fId), studentId(sId),
+          paymentDate(date), amountPaid(amount),
+          paymentMethod(method), status(paymentStatus)
     {
-        paymentId = pId;
-        feeId = fId;
-        studentId = sId;
-        paymentDate = date;
-        amountPaid = amount;
-        paymentMethod = method;
-        status = paymentStatus;
     }
 
     // Validate payment details
@@ -83,19 +73,21 @@ public:
         cout << "Status: " << status << endl;
     }
 
-    string getPaymentId() const
-    {
-        return paymentId;
-    }
+    // Getters
+    string getPaymentId() const { return paymentId; }
+    string getFeeId() const { return feeId; }
+    string getStudentId() const { return studentId; }
+    string getPaymentDate() const { return paymentDate; }
+    double getAmountPaid() const { return amountPaid; }
+    string getPaymentMethod() const { return paymentMethod; }
+    string getStatus() const { return status; }
 
-    string getFeeId() const
-    {
-        return feeId;
-    }
+    // Setters
+    void setStatus(const string& newStatus) { this->status = newStatus; }
 
-    double getAmountPaid() const
+    bool operator==(const Payment& other) const
     {
-        return amountPaid;
+        return this->paymentId == other.paymentId;
     }
 };
 
