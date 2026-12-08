@@ -18,12 +18,6 @@
     <ClCompile Include="HostelManagementSystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\Utilities\Validation.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\Student\Person.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="..\Student\Student.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

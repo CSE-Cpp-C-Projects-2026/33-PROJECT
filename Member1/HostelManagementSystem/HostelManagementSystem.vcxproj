@@ -140,8 +140,6 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="HostelManagementSystem.cpp" />
-    <ClCompile Include="..\Utilities\Validation.cpp" />
-    <ClCompile Include="..\Student\Person.cpp" />
     <ClCompile Include="..\Student\Student.cpp" />
     <ClCompile Include="..\Student\StudentManager.cpp" />
     <ClCompile Include="..\FileHandling\FileManager.cpp" />
