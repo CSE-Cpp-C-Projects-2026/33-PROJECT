@@ -1,7 +1,9 @@
-
 # Visual Studio temporary files
 .vs/
 **/.vs/
+
+# VS Code local settings
+.vscode/
 
 # Build output
 Debug/
