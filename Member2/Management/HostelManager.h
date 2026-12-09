@@ -1,1437 +1,160 @@
-#ifndef HOSTEL_MANAGER_H
-#define HOSTEL_MANAGER_H
-
+#pragma once
+#include <algorithm>
 #include <iostream>
-#include <iomanip>
-#include <vector>
 #include <list>
-#include <set>
 #include <map>
 #include <queue>
+#include <set>
 #include <stack>
-#include <algorithm>
 #include <stdexcept>
-
-#include "../DataDesign/Person.h"
-#include "../DataDesign/Student.h"
-#include "../DataDesign/Hostel.h"
-#include "../DataDesign/Room.h"
-#include "../DataDesign/Allocation.h"
-#include "../DataDesign/Fee.h"
-#include "../DataDesign/Payment.h"
-#include "../DataDesign/Maintenance.h"
+#include <vector>
+#include "../DataDesign/Models.h"
 #include "HostelUtils.h"
-
 using namespace std;
 
-// Function pointer typedefs for maintenance filtering and fee computation
 typedef bool (*MaintenanceFilterFn)(const Maintenance&);
 typedef double (*FeeFormulaFn)(double, double);
+inline bool isHighPriorityComplaint(const Maintenance& m) { return m.getPriority() == "High"; }
+inline double standardPayableFormula(double a, double c) { return a - c; }
+inline double lateFeePayableFormula(double a, double c) { return (a - c) + 250.0; }
 
-// Predicate functions usable via function pointers
-inline bool isHighPriorityComplaint(const Maintenance& m)
-{
-    return m.getPriority() == "High";
-}
+class HostelManager {
+    vector<Student> students; vector<Hostel> hostels; vector<Room> rooms;
+    vector<Allocation> allocations; vector<Fee> fees; vector<Payment> payments;
+    vector<Maintenance> complaints; vector<MaintenanceStaff> staffList;
+    set<string> studentIds, roomIds; queue<string> pendingQueue;
+    stack<string> actionStack; list<string> activityLog; map<string, double> balanceMap;
+    static inline int totalOperations = 0;
 
-inline bool isOpenComplaint(const Maintenance& m)
-{
-    return m.getStatus() != "Completed";
-}
-
-inline bool isCompletedComplaint(const Maintenance& m)
-{
-    return m.getStatus() == "Completed";
-}
-
-inline double standardPayableFormula(double amount, double concession)
-{
-    return amount - concession;
-}
-
-inline double lateFeePayableFormula(double amount, double concession)
-{
-    const double LATE_SURCHARGE = 250.0;
-    return (amount - concession) + LATE_SURCHARGE;
-}
-
-class HostelManager
-{
-private:
-    vector<Student> students;
-    vector<Hostel> hostels;
-    vector<Room> rooms;
-    vector<Allocation> allocations;
-    vector<Fee> fees;
-    vector<Payment> payments;
-    vector<Maintenance> complaints;
-    vector<MaintenanceStaff> staffList;
-
-    // Additional STL containers with distinct roles
-    set<string> registeredStudentIds;
-    set<string> registeredRoomIds;
-    queue<string> pendingMaintenanceQueue;
-    stack<string> recentActionStack;
-    list<string> activityLog;
-    map<string, double> studentBalanceMap;
-
-    static int totalOperations;
-
-    // Internal helper: sync room status ("Available" / "Occupied") with active allocations
-    void syncRoomAvailability(const string& roomId)
-    {
-        Room* room = findRoomById(roomId);
-        if (room == nullptr || room->getStatus() == "Maintenance")
-            return;
-
-        int occupied = getOccupiedBedCount(roomId);
-        if (occupied >= room->getCapacity())
-            room->setStatus("Occupied");
-        else
-            room->setStatus("Available");
+    void log(const string& s) { ++totalOperations; actionStack.push(s); activityLog.push_back(s); }
+    template <typename T, typename G> static T* findId(vector<T>& v, const string& id, G g) {
+        auto it = find_if(v.begin(), v.end(), [&](const T& x) { return g(x) == id; });
+        return it != v.end() ? &(*it) : nullptr;
     }
-
-    // Internal helper: recompute student's total outstanding balance in map
-    void refreshStudentBalance(const string& studentId)
-    {
-        double total = 0.0;
-        for (const auto& f : fees)
-        {
-            if (f.getStudentId() == studentId)
-                total += calculateOutstandingBalance(f.getFeeId());
-        }
-        studentBalanceMap[studentId] = total;
+    int occupiedBeds(const string& rid) const {
+        return static_cast<int>(count_if(allocations.begin(), allocations.end(),
+            [&](const Allocation& a) { return a.getRoomId() == rid && a.getStatus() == "Active"; }));
     }
-
-    void recordAction(const string& summary)
-    {
-        totalOperations++;
-        recentActionStack.push(summary);
-        activityLog.push_back(summary);
+    void syncRoom(const string& rid) {
+        Room* r = findId(rooms, rid, [](const Room& x) { return x.getRoomId(); });
+        if (r && r->getStatus() != "Maintenance") r->setStatus(occupiedBeds(rid) >= r->getCapacity() ? "Occupied" : "Available");
     }
-
-    // Recursive helper implementations
-    void recursiveDisplayStudentsHelper(size_t index) const
-    {
-        if (index >= students.size())
-            return;
-        students[index].displayStudent();
-        recursiveDisplayStudentsHelper(index + 1);
-    }
-
-    int recursiveCountPendingMaintenanceHelper(size_t index) const
-    {
-        if (index >= complaints.size())
-            return 0;
-        int add = (complaints[index].getStatus() != "Completed") ? 1 : 0;
-        return add + recursiveCountPendingMaintenanceHelper(index + 1);
-    }
-
+    void recStudents(size_t i) const { if (i < students.size()) { students[i].displayProfile(); recStudents(i + 1); } }
+    int recPending(size_t i) const { return i >= complaints.size() ? 0 : (complaints[i].getStatus() != "Completed") + recPending(i + 1); }
 public:
-    HostelManager()
-    {
-        // Default maintenance staff available for assignment
-        staffList.push_back(MaintenanceStaff("STF01", "Kumar", "9876500001", "Electrical", true));
-        staffList.push_back(MaintenanceStaff("STF02", "Suresh", "9876500002", "Plumbing", true));
-        staffList.push_back(MaintenanceStaff("STF03", "Mani", "9876500003", "General", true));
+    HostelManager() {
+        staffList.emplace_back("STF01", "Kumar", "9876500001", "Electrical", true);
+        staffList.emplace_back("STF02", "Suresh", "9876500002", "Plumbing", true);
     }
-
     static int getTotalOperations() { return totalOperations; }
-
-    // ================= LOOKUP HELPERS (POINTERS & CALL BY REFERENCE) =================
-
-    template <typename T, typename Getter>
-    static T* findById(vector<T>& items, const string& id, Getter getId)
-    {
-        auto it = find_if(items.begin(), items.end(),
-            [&id, &getId](const T& item) { return getId(item) == id; });
-        return (it != items.end()) ? &(*it) : nullptr;
+    void addHostel(const Hostel& h) {
+        if (isBlankString(h.getHostelId()) || isBlankString(h.getHostelName()) || h.getTotalFloors() <= 0) throw invalid_argument("Invalid hostel details.");
+        if (findId(hostels, h.getHostelId(), [](const Hostel& x) { return x.getHostelId(); })) throw invalid_argument("Duplicate Hostel ID.");
+        hostels.push_back(h); log("Added hostel " + h.getHostelId());
+    }
+    void addRoom(const Room& r) {
+        if (isBlankString(r.getRoomId()) || r.getCapacity() <= 0) throw invalid_argument("Invalid room details.");
+        if (roomIds.count(r.getRoomId())) throw invalid_argument("Duplicate Room ID.");
+        Hostel* h = findId(hostels, r.getHostelId(), [](const Hostel& x) { return x.getHostelId(); });
+        if (!h || r.getFloorNumber() < 1 || r.getFloorNumber() > h->getTotalFloors()) throw invalid_argument("Invalid hostel or floor.");
+        rooms.push_back(r); roomIds.insert(r.getRoomId()); log("Added room " + r.getRoomId());
+    }
+    void addStudent(const Student& s) {
+        if (isBlankString(s.getStudentId()) || isBlankString(s.getName()) || !isValidPhoneDigits(s.getPhone()) || s.getYear() < 1 || s.getYear() > 4)
+            throw invalid_argument("Invalid student details.");
+        if (studentIds.count(s.getStudentId())) throw invalid_argument("Duplicate Student ID.");
+        students.push_back(s); studentIds.insert(s.getStudentId()); log("Added student " + s.getStudentId());
+    }
+    void addAllocation(const Allocation& a) {
+        if (!studentIds.count(a.getStudentId())) throw invalid_argument("Unknown Student ID.");
+        Room* r = findId(rooms, a.getRoomId(), [](const Room& x) { return x.getRoomId(); });
+        if (!r || r->getStatus() == "Maintenance") throw invalid_argument("Room unavailable.");
+        if (findId(allocations, a.getAllocationId(), [](const Allocation& x) { return x.getAllocationId(); })) throw invalid_argument("Duplicate Allocation ID.");
+        if (a.getStatus() == "Active" && occupiedBeds(r->getRoomId()) >= r->getCapacity()) throw invalid_argument("Room capacity exceeded.");
+        allocations.push_back(a); syncRoom(r->getRoomId()); log("Allocated " + a.getAllocationId());
+    }
+    void checkIn(const string& aid, const string& dt) {
+        Allocation* a = findId(allocations, aid, [](const Allocation& x) { return x.getAllocationId(); });
+        Room* r = a ? findId(rooms, a->getRoomId(), [](const Room& x) { return x.getRoomId(); }) : nullptr;
+        if (!a || !r || a->getStatus() != "Pending" || occupiedBeds(r->getRoomId()) >= r->getCapacity()) throw invalid_argument("Check-in rejected.");
+        a->setStatus("Active"); a->setCheckInDate(dt); syncRoom(r->getRoomId()); log("Checked in " + aid);
+    }
+    void checkOut(const string& aid, const string& dt) {
+        Allocation* a = findId(allocations, aid, [](const Allocation& x) { return x.getAllocationId(); });
+        if (!a || a->getStatus() != "Active") throw invalid_argument("Check-out rejected.");
+        a->setStatus("Completed"); a->setCheckOutDate(dt); syncRoom(a->getRoomId()); log("Checked out " + aid);
+    }
+    void transfer(const string& sid, const string& newRid, const string& dt, const string& newAid) {
+        for (auto& a : allocations) if (a.getStudentId() == sid && a.getStatus() == "Active") { a.setStatus("Transferred"); a.setCheckOutDate(dt); syncRoom(a.getRoomId()); }
+        addAllocation(Allocation(newAid, sid, newRid, dt, dt, "", "Active"));
+    }
+    void cancelAlloc(const string& aid) {
+        Allocation* a = findId(allocations, aid, [](const Allocation& x) { return x.getAllocationId(); });
+        if (!a || a->getStatus() != "Pending") throw invalid_argument("Only Pending allocation can be cancelled.");
+        a->setStatus("Cancelled"); log("Cancelled " + aid);
+    }
+    void addFee(const Fee& f) {
+        if (!studentIds.count(f.getStudentId()) || f.getAmount() < 0 || f.getConcession() < 0 || f.getConcession() > f.getAmount())
+            throw invalid_argument("Invalid fee record.");
+        if (findId(fees, f.getFeeId(), [](const Fee& x) { return x.getFeeId(); })) throw invalid_argument("Duplicate Fee ID.");
+        fees.push_back(f); balanceMap[f.getStudentId()] += f.getPayable(); log("Added fee " + f.getFeeId());
+    }
+    double feeBalance(const string& fid) const {
+        const Fee* f = findId(const_cast<vector<Fee>&>(fees), fid, [](const Fee& x) { return x.getFeeId(); });
+        if (!f) return 0.0;
+        double paid = 0.0;
+        for (const auto& p : payments) if (p.getFeeId() == fid && p.getStatus() == "Completed") paid += p.getAmountPaid();
+        return max(0.0, f->getPayable() - paid);
+    }
+    void addPayment(const Payment& p) {
+        if (p.getAmountPaid() <= 0 || findId(payments, p.getPaymentId(), [](const Payment& x) { return x.getPaymentId(); }))
+            throw invalid_argument("Invalid or duplicate payment.");
+        double bal = feeBalance(p.getFeeId());
+        if (bal <= 0.0 || p.getAmountPaid() > bal) throw invalid_argument("Fee already paid or amount exceeds balance.");
+        payments.push_back(p); balanceMap[p.getStudentId()] = max(0.0, balanceMap[p.getStudentId()] - p.getAmountPaid());
+        cout << "Receipt: " << p.getPaymentId() << " | Paid: Rs." << p.getAmountPaid() << " | Balance: Rs." << feeBalance(p.getFeeId()) << "\n";
+        log("Payment " + p.getPaymentId());
+    }
+    void addMaintenance(const Maintenance& m) {
+        if (!roomIds.count(m.getRoomId()) || !studentIds.count(m.getStudentId()) || isBlankString(m.getDescription()))
+            throw invalid_argument("Invalid complaint.");
+        if (findId(complaints, m.getComplaintId(), [](const Maintenance& x) { return x.getComplaintId(); })) throw invalid_argument("Duplicate Complaint ID.");
+        complaints.push_back(m); if (m.getStatus() == "Pending") pendingQueue.push(m.getComplaintId());
+        log("Complaint " + m.getComplaintId());
+    }
+    void processNextMaintenance(const string& staff, const string& notes) {
+        if (pendingQueue.empty()) { cout << "No pending complaints.\n"; return; }
+        string cid = pendingQueue.front(); pendingQueue.pop();
+        Maintenance* m = findId(complaints, cid, [](const Maintenance& x) { return x.getComplaintId(); });
+        if (m) { m->setStatus("Assigned"); m->setAssignedStaff(staff); m->setActionNotes(notes); cout << "Assigned " << cid << " to " << staff << "\n"; }
+    }
+    void updateMaintenance(const string& cid, const string& st, const string& notes, const string& compDate, double cost) {
+        Maintenance* m = findId(complaints, cid, [](const Maintenance& x) { return x.getComplaintId(); });
+        if (!m || cost < 0) throw invalid_argument("Invalid complaint or cost.");
+        m->setStatus(st); m->setActionNotes(notes); m->setCompletionDate(compDate); m->setMaterialCost(cost); log("Updated " + cid);
+    }
+    void sortRooms() { sort(rooms.begin(), rooms.end()); }
+    void filterMaint(MaintenanceFilterFn fn) const { for (const auto& m : complaints) if (fn(m)) cout << m.getComplaintId() << " (" << m.getPriority() << ")\n"; }
+    void displaySummary() const {
+        cout << "Hostels: " << hostels.size() << " | Rooms: " << rooms.size() << " | Students: " << students.size()
+             << " | Open Maint (rec): " << recPending(0) << "\n";
+        DynamicRoomSnapshotArray snaps(rooms.size()); size_t idx = 0;
+        for (RoomSnapshot* p = snaps.begin(); p != snaps.end(); ++p, ++idx) { p->roomId = rooms[idx].getRoomId(); p->occupied = occupiedBeds(p->roomId); p->capacity = rooms[idx].getCapacity(); }
+    }
+    void displayPeople() const {
+        vector<const Person*> dir; for (const auto& s : students) dir.push_back(&s); for (const auto& st : staffList) dir.push_back(&st);
+        for (const Person* p : dir) p->displayProfile();
     }
-
-    template <typename T, typename Getter>
-    static const T* findById(const vector<T>& items, const string& id, Getter getId)
-    {
-        auto it = find_if(items.begin(), items.end(),
-            [&id, &getId](const T& item) { return getId(item) == id; });
-        return (it != items.end()) ? &(*it) : nullptr;
-    }
-
-    template <typename T, typename PrintFn>
-    static void printFoundOrMissing(const T* item, const string& missingMsg, PrintFn printFn)
-    {
-        if (item == nullptr)
-            cout << missingMsg << "\n";
-        else
-            printFn(*item);
-    }
-
-    template <typename T, typename PrintFn>
-    static void printAllOrEmpty(const vector<T>& items, const string& emptyMsg, PrintFn printFn)
-    {
-        if (items.empty())
-        {
-            cout << emptyMsg << "\n";
-            return;
-        }
-        for (typename vector<T>::const_iterator it = items.begin(); it != items.end(); ++it)
-            printFn(*it);
-    }
-
-    Student* findStudentById(const string& id)
-    {
-        return findById(students, id, [](const Student& s) { return s.getStudentId(); });
-    }
-
-    const Student* findStudentById(const string& id) const
-    {
-        return findById(students, id, [](const Student& s) { return s.getStudentId(); });
-    }
-
-    bool tryGetStudent(const string& id, Student& outStudent) const
-    {
-        const Student* found = findStudentById(id);
-        if (found == nullptr)
-            return false;
-        outStudent = *found;
-        return true;
-    }
-
-    Hostel* findHostelById(const string& id)
-    {
-        return findById(hostels, id, [](const Hostel& h) { return h.getHostelId(); });
-    }
-
-    const Hostel* findHostelById(const string& id) const
-    {
-        return findById(hostels, id, [](const Hostel& h) { return h.getHostelId(); });
-    }
-
-    Room* findRoomById(const string& id)
-    {
-        return findById(rooms, id, [](const Room& r) { return r.getRoomId(); });
-    }
-
-    const Room* findRoomById(const string& id) const
-    {
-        return findById(rooms, id, [](const Room& r) { return r.getRoomId(); });
-    }
-
-    Allocation* findAllocationById(const string& id)
-    {
-        return findById(allocations, id, [](const Allocation& a) { return a.getAllocationId(); });
-    }
-
-    const Allocation* findAllocationById(const string& id) const
-    {
-        return findById(allocations, id, [](const Allocation& a) { return a.getAllocationId(); });
-    }
-
-    Fee* findFeeById(const string& id)
-    {
-        return findById(fees, id, [](const Fee& f) { return f.getFeeId(); });
-    }
-
-    const Fee* findFeeById(const string& id) const
-    {
-        return findById(fees, id, [](const Fee& f) { return f.getFeeId(); });
-    }
-
-    Payment* findPaymentById(const string& id)
-    {
-        return findById(payments, id, [](const Payment& p) { return p.getPaymentId(); });
-    }
-
-    const Payment* findPaymentById(const string& id) const
-    {
-        return findById(payments, id, [](const Payment& p) { return p.getPaymentId(); });
-    }
-
-    Maintenance* findMaintenanceById(const string& id)
-    {
-        return findById(complaints, id, [](const Maintenance& m) { return m.getComplaintId(); });
-    }
-
-    const Maintenance* findMaintenanceById(const string& id) const
-    {
-        return findById(complaints, id, [](const Maintenance& m) { return m.getComplaintId(); });
-    }
-
-    int getOccupiedBedCount(const string& roomId) const
-    {
-        return static_cast<int>(count_if(
-            allocations.begin(), allocations.end(),
-            [&roomId](const Allocation& a)
-            {
-                return a.getRoomId() == roomId && a.getStatus() == "Active";
-            }));
-    }
-
-    // ================= STUDENT MANAGEMENT =================
-
-    bool checkDuplicateStudentId(const string& id) const
-    {
-        return registeredStudentIds.find(id) != registeredStudentIds.end() ||
-               findStudentById(id) != nullptr;
-    }
-
-    void addStudent(const Student& student)
-    {
-        if (!student.isValid())
-            throw invalid_argument("Invalid student details. Check mandatory fields, year (1-4), and 10-digit phone numbers.");
-
-        if (checkDuplicateStudentId(student.getStudentId()))
-            throw invalid_argument("Student ID already exists.");
-
-        students.push_back(student);
-        registeredStudentIds.insert(student.getStudentId());
-        studentBalanceMap[student.getStudentId()] = 0.0;
-        recordAction("Added student " + student.getStudentId());
-        cout << "Student registered successfully.\n";
-    }
-
-    void updateStudent(const string& id, const string& newName, const string& newDept,
-                       const string& newPhone, const string& newAddr, int newYear,
-                       const string& newGName, const string& newGPhone)
-    {
-        Student* s = findStudentById(id);
-        if (s == nullptr)
-            throw invalid_argument("Student ID not found.");
-
-        Student candidate(id, newName, newDept, newPhone, newAddr, newYear, newGName, newGPhone);
-        if (!candidate.isValid())
-            throw invalid_argument("Updated student details are invalid.");
-
-        s->updateDetails(newName, newDept, newPhone, newAddr, newYear, newGName, newGPhone);
-        recordAction("Updated student " + id);
-        cout << "Student updated successfully.\n";
-    }
-
-    void searchStudent(const string& id) const
-    {
-        printFoundOrMissing(findStudentById(id), "Student not found.",
-            [](const Student& s) { s.displayStudent(); });
-    }
-
-    void displayAllStudents() const
-    {
-        printAllOrEmpty(students, "No students registered.",
-            [](const Student& s) { s.displayStudent(); });
-    }
-
-    // Recursive display of students
-    void recursiveDisplayStudents() const
-    {
-        if (students.empty())
-        {
-            cout << "No students registered.\n";
-            return;
-        }
-        cout << "\n----- STUDENT LIST (RECURSIVE TRAVERSAL) -----\n";
-        recursiveDisplayStudentsHelper(0);
-    }
-
-    // ================= HOSTEL MANAGEMENT =================
-
-    bool checkDuplicateHostelId(const string& id) const
-    {
-        return findHostelById(id) != nullptr;
-    }
-
-    void addHostel(const Hostel& hostel)
-    {
-        if (!hostel.isValid())
-            throw invalid_argument("Invalid hostel details. Mandatory fields and positive floor count are required.");
-
-        if (checkDuplicateHostelId(hostel.getHostelId()))
-            throw invalid_argument("Hostel ID already exists.");
-
-        hostels.push_back(hostel);
-        recordAction("Added hostel " + hostel.getHostelId());
-        cout << "Hostel registered successfully.\n";
-    }
-
-    void searchHostel(const string& id) const
-    {
-        printFoundOrMissing(findHostelById(id), "Hostel not found.",
-            [](const Hostel& h) { h.displayHostel(); });
-    }
-
-    void displayAllHostels() const
-    {
-        printAllOrEmpty(hostels, "No hostels registered.",
-            [](const Hostel& h) { h.displayHostel(); });
-    }
-
-    // ================= ROOM MANAGEMENT =================
-
-    void addRoom(const Room& room)
-    {
-        if (!room.isValid())
-            throw invalid_argument("Invalid room details.");
-
-        const Hostel* hostel = findHostelById(room.getHostelId());
-        if (hostel == nullptr)
-            throw invalid_argument("Hostel ID does not exist.");
-
-        if (room.getFloorNumber() > hostel->getTotalFloors())
-            throw invalid_argument("Floor number exceeds hostel's total floors.");
-
-        if (registeredRoomIds.find(room.getRoomId()) != registeredRoomIds.end() ||
-            findRoomById(room.getRoomId()) != nullptr)
-            throw invalid_argument("Room ID already exists.");
-
-        if (room.getStatus() == "Occupied")
-            throw invalid_argument("New room cannot be created as Occupied without active allocations.");
-
-        rooms.push_back(room);
-        registeredRoomIds.insert(room.getRoomId());
-        recordAction("Added room " + room.getRoomId());
-        cout << "Room registered successfully.\n";
-    }
-
-    void searchRoom(const string& id) const
-    {
-        printFoundOrMissing(findRoomById(id), "Room not found.",
-            [](const Room& r) { r.displayRoom(); });
-    }
-
-    void displayAllRooms() const
-    {
-        printAllOrEmpty(rooms, "No rooms registered.",
-            [](const Room& r) { r.displayRoom(); });
-    }
-
-    void updateRoomStatus(const string& roomId, const string& newStatus)
-    {
-        Room* r = findRoomById(roomId);
-        if (r == nullptr)
-            throw invalid_argument("Room ID does not exist.");
-
-        if (newStatus != "Available" && newStatus != "Occupied" && newStatus != "Maintenance")
-            throw invalid_argument("Invalid room status. Use Available, Occupied, or Maintenance.");
-
-        int occupied = getOccupiedBedCount(roomId);
-
-        if (newStatus == "Maintenance" && occupied > 0)
-            throw invalid_argument("Cannot mark room as Maintenance while active students occupy it.");
-
-        if (newStatus == "Available" && occupied >= r->getCapacity())
-            throw invalid_argument("Cannot mark a full room as Available.");
-
-        if (newStatus == "Occupied" && occupied == 0)
-            throw invalid_argument("Cannot mark an empty room as Occupied without active allocations.");
-
-        r->setStatus(newStatus);
-        recordAction("Updated room " + roomId + " status to " + newStatus);
-        cout << "Room status updated successfully.\n";
-    }
-
-    // ================= ALLOCATION MANAGEMENT =================
-
-    void addAllocation(const Allocation& allocation)
-    {
-        if (!allocation.isValid())
-            throw invalid_argument("Invalid allocation details.");
-
-        if (!isValidDate(allocation.getAllocationDate()))
-            throw invalid_argument("Invalid allocation date. Expected YYYY-MM-DD.");
-
-        if (!allocation.getCheckInDate().empty())
-        {
-            if (!isValidDate(allocation.getCheckInDate()) ||
-                allocation.getCheckInDate() < allocation.getAllocationDate())
-                throw invalid_argument("Invalid check-in date.");
-        }
-
-        if (!allocation.getCheckOutDate().empty())
-        {
-            if (!isValidDate(allocation.getCheckOutDate()) ||
-                allocation.getCheckOutDate() < allocation.getCheckInDate())
-                throw invalid_argument("Invalid check-out date.");
-        }
-
-        if (findStudentById(allocation.getStudentId()) == nullptr)
-            throw invalid_argument("Student does not exist.");
-
-        const Room* room = findRoomById(allocation.getRoomId());
-        if (room == nullptr)
-            throw invalid_argument("Room does not exist.");
-
-        if (findAllocationById(allocation.getAllocationId()) != nullptr)
-            throw invalid_argument("Allocation ID already exists.");
-
-        if (allocation.getStatus() == "Active" || allocation.getStatus() == "Pending")
-        {
-            if (room->getStatus() == "Maintenance")
-                throw invalid_argument("Cannot allocate a room under Maintenance.");
-
-            for (const auto& a : allocations)
-            {
-                if (a.getStudentId() == allocation.getStudentId() &&
-                    (a.getStatus() == "Active" || a.getStatus() == "Pending"))
-                    throw invalid_argument("Student already has an Active or Pending allocation.");
-            }
-
-            int occupiedCount = getOccupiedBedCount(allocation.getRoomId());
-            if (occupiedCount >= room->getCapacity())
-                throw invalid_argument("Room capacity exceeded.");
-        }
-
-        allocations.push_back(allocation);
-        syncRoomAvailability(allocation.getRoomId());
-        recordAction("Added allocation " + allocation.getAllocationId());
-        cout << "Allocation recorded successfully.\n";
-    }
-
-    void checkInStudent(const string& allocationId, const string& checkInDate)
-    {
-        Allocation* alloc = findAllocationById(allocationId);
-        if (alloc == nullptr)
-            throw invalid_argument("Allocation ID does not exist.");
-
-        if (alloc->getStatus() != "Pending")
-            throw invalid_argument("Invalid transition: Only Pending allocations can be checked in.");
-
-        if (!isValidDate(checkInDate) || checkInDate < alloc->getAllocationDate())
-            throw invalid_argument("Invalid check-in date (must be YYYY-MM-DD and >= allocation date).");
-
-        const Room* room = findRoomById(alloc->getRoomId());
-        if (room == nullptr)
-            throw invalid_argument("Referenced room no longer exists.");
-
-        if (room->getStatus() == "Maintenance")
-            throw invalid_argument("Cannot check in: Room is currently under Maintenance.");
-
-        for (const auto& a : allocations)
-        {
-            if (a.getAllocationId() != allocationId &&
-                a.getStudentId() == alloc->getStudentId() &&
-                a.getStatus() == "Active")
-                throw invalid_argument("Student already has another Active allocation.");
-        }
-
-        if (getOccupiedBedCount(alloc->getRoomId()) >= room->getCapacity())
-            throw invalid_argument("Room capacity exceeded at check-in.");
-
-        alloc->checkIn(checkInDate);
-        syncRoomAvailability(alloc->getRoomId());
-        recordAction("Checked in allocation " + allocationId);
-        cout << "Student checked in successfully.\n";
-    }
-
-    void checkOutStudent(const string& allocationId, const string& checkOutDate)
-    {
-        Allocation* alloc = findAllocationById(allocationId);
-        if (alloc == nullptr)
-            throw invalid_argument("Allocation ID does not exist.");
-
-        if (alloc->getStatus() != "Active")
-            throw invalid_argument("Invalid transition: Only Active allocations can be checked out.");
-
-        if (!isValidDate(checkOutDate) || checkOutDate < alloc->getCheckInDate())
-            throw invalid_argument("Invalid check-out date (must be YYYY-MM-DD and >= check-in date).");
-
-        alloc->checkOut(checkOutDate);
-        syncRoomAvailability(alloc->getRoomId());
-        recordAction("Checked out allocation " + allocationId);
-        cout << "Student checked out successfully.\n";
-    }
-
-    void cancelAllocation(const string& allocationId)
-    {
-        Allocation* alloc = findAllocationById(allocationId);
-        if (alloc == nullptr)
-            throw invalid_argument("Allocation ID does not exist.");
-
-        if (alloc->getStatus() != "Pending")
-            throw invalid_argument("Only Pending allocations can be cancelled.");
-
-        alloc->cancel();
-        recordAction("Cancelled allocation " + allocationId);
-        cout << "Allocation cancelled successfully.\n";
-    }
-
-    void transferStudent(const string& studentId, const string& newRoomId,
-                         const string& transferDate, const string& newAllocationId)
-    {
-        if (findStudentById(studentId) == nullptr)
-            throw invalid_argument("Student ID does not exist.");
-
-        const Room* targetRoom = findRoomById(newRoomId);
-        if (targetRoom == nullptr)
-            throw invalid_argument("Target Room ID does not exist.");
-
-        if (targetRoom->getStatus() == "Maintenance")
-            throw invalid_argument("Cannot transfer to a room under Maintenance.");
-
-        if (!isValidDate(transferDate))
-            throw invalid_argument("Invalid transfer date.");
-
-        if (findAllocationById(newAllocationId) != nullptr)
-            throw invalid_argument("New Allocation ID already exists.");
-
-        Allocation* currentActive = nullptr;
-        for (auto& a : allocations)
-        {
-            if (a.getStudentId() == studentId && a.getStatus() == "Active")
-            {
-                currentActive = &a;
-                break;
-            }
-        }
-
-        if (currentActive == nullptr)
-            throw invalid_argument("Student does not have an Active allocation to transfer.");
-
-        if (currentActive->getRoomId() == newRoomId)
-            throw invalid_argument("Student is already allocated to this room.");
-
-        if (transferDate < currentActive->getCheckInDate())
-            throw invalid_argument("Transfer date cannot precede current check-in date.");
-
-        if (getOccupiedBedCount(newRoomId) >= targetRoom->getCapacity())
-            throw invalid_argument("Target room capacity is full.");
-
-        string oldRoomId = currentActive->getRoomId();
-        currentActive->checkOut(transferDate);
-
-        Allocation newAlloc(newAllocationId, studentId, newRoomId,
-                            transferDate, transferDate, "", "Active");
-        allocations.push_back(newAlloc);
-
-        syncRoomAvailability(oldRoomId);
-        syncRoomAvailability(newRoomId);
-        recordAction("Transferred " + studentId + " from " + oldRoomId + " to " + newRoomId);
-        cout << "Student transferred successfully. Allocation history preserved.\n";
-    }
-
-    void searchAllocation(const string& id) const
-    {
-        printFoundOrMissing(findAllocationById(id), "Allocation not found.",
-            [](const Allocation& a) { a.displayAllocation(); });
-    }
-
-    void displayAllAllocations() const
-    {
-        printAllOrEmpty(allocations, "No allocations recorded.",
-            [](const Allocation& a) { a.displayAllocation(); });
-    }
-
-    // ================= FEE MANAGEMENT =================
-
-    void addFee(const Fee& fee)
-    {
-        if (!fee.isValid())
-            throw invalid_argument("Invalid fee details.");
-
-        if (!isValidDate(fee.getDueDate()))
-            throw invalid_argument("Invalid due date. Expected YYYY-MM-DD.");
-
-        if (findStudentById(fee.getStudentId()) == nullptr)
-            throw invalid_argument("Student does not exist.");
-
-        if (findFeeById(fee.getFeeId()) != nullptr)
-            throw invalid_argument("Fee ID already exists.");
-
-        fees.push_back(fee);
-        refreshStudentBalance(fee.getStudentId());
-        recordAction("Added fee " + fee.getFeeId());
-        cout << "Fee added successfully.\n";
-    }
-
-    void searchFee(const string& id) const
-    {
-        const Fee* f = findFeeById(id);
-        if (f == nullptr)
-            cout << "Fee record not found.\n";
-        else
-        {
-            f->displayFee();
-            cout << "Outstanding Balance: Rs." << calculateOutstandingBalance(id) << endl;
-        }
-    }
-
-    // Default argument demonstration: optionally show only fees with dues
-    void displayFees(bool onlyWithDues = false) const
-    {
-        if (fees.empty())
-        {
-            cout << "No fee records found.\n";
-            return;
-        }
-
-        int printed = 0;
-        for (const auto& f : fees)
-        {
-            double balance = calculateOutstandingBalance(f.getFeeId());
-            if (onlyWithDues && balance <= 0.0)
-                continue;
-
-            f.displayFee();
-            cout << "Outstanding Balance: Rs." << balance << endl;
-            printed++;
-        }
-
-        if (printed == 0)
-            cout << "No fee records match the selected filter.\n";
-    }
-
-    // Function overloading: by feeId OR by amount/concession with optional formula pointer
-    double calculatePayableAmount(const string& feeId) const
-    {
-        const Fee* f = findFeeById(feeId);
-        if (f == nullptr)
-            throw invalid_argument("Fee ID does not exist.");
-        return f->calculatePayable();
-    }
-
-    double calculatePayableAmount(double amount, double concession,
-                                  FeeFormulaFn formula = standardPayableFormula) const
-    {
-        if (amount <= 0.0 || concession < 0.0 || concession > amount)
-            throw invalid_argument("Invalid fee amount or concession.");
-        return formula(amount, concession);
-    }
-
-    // ================= PAYMENT MANAGEMENT =================
-
-    double calculateOutstandingBalance(const string& feeId) const
-    {
-        const Fee* fee = findFeeById(feeId);
-        if (fee == nullptr)
-            throw invalid_argument("Fee ID does not exist.");
-
-        double payable = fee->calculatePayable();
-        double completedPaid = 0.0;
-
-        for (const auto& p : payments)
-        {
-            if (p.getFeeId() == feeId && p.getStatus() == "Completed")
-                completedPaid += p.getAmountPaid();
-        }
-
-        double balance = payable - completedPaid;
-        return (balance < 0.0) ? 0.0 : balance;
-    }
-
-    double calculateStudentTotalOutstanding(const string& studentId) const
-    {
-        double total = 0.0;
-        for (const auto& f : fees)
-        {
-            if (f.getStudentId() == studentId)
-                total += calculateOutstandingBalance(f.getFeeId());
-        }
-        return total;
-    }
-
-    void addPayment(const Payment& payment)
-    {
-        if (!payment.isValid())
-            throw invalid_argument("Invalid payment details.");
-
-        if (!isValidDate(payment.getPaymentDate()))
-            throw invalid_argument("Invalid payment date. Expected YYYY-MM-DD.");
-
-        const Fee* fee = findFeeById(payment.getFeeId());
-        if (fee == nullptr)
-            throw invalid_argument("Fee ID does not exist.");
-
-        if (fee->getStudentId() != payment.getStudentId())
-            throw invalid_argument("Payment student ID does not match the referenced fee's student ID.");
-
-        if (findPaymentById(payment.getPaymentId()) != nullptr)
-            throw invalid_argument("Payment ID already exists.");
-
-        double outstanding = calculateOutstandingBalance(payment.getFeeId());
-        if (payment.getStatus() != "Failed")
-        {
-            if (outstanding <= 0.0)
-                throw invalid_argument("Fee is already fully paid. Duplicate payment rejected.");
-
-            if (payment.getAmountPaid() > outstanding)
-                throw invalid_argument("Payment amount exceeds remaining outstanding balance.");
-        }
-
-        payments.push_back(payment);
-        refreshStudentBalance(payment.getStudentId());
-        recordAction("Recorded payment " + payment.getPaymentId());
-        cout << "Payment recorded successfully.\n";
-
-        if (payment.getStatus() == "Completed")
-            generateReceipt(payment.getPaymentId());
-    }
-
-    void cancelPendingPayment(const string& paymentId)
-    {
-        Payment* p = findPaymentById(paymentId);
-        if (p == nullptr)
-            throw invalid_argument("Payment ID does not exist.");
-
-        if (p->getStatus() != "Pending")
-            throw invalid_argument("Only Pending payments can be cancelled.");
-
-        p->setStatus("Failed");
-        refreshStudentBalance(p->getStudentId());
-        recordAction("Cancelled pending payment " + paymentId);
-        cout << "Pending payment cancelled.\n";
-    }
-
-    void displayPaymentHistory(const string& studentId = "") const
-    {
-        if (payments.empty())
-        {
-            cout << "No payment records found.\n";
-            return;
-        }
-
-        int countShown = 0;
-        for (const auto& p : payments)
-        {
-            if (!studentId.empty() && p.getStudentId() != studentId)
-                continue;
-            p.displayPayment();
-            countShown++;
-        }
-
-        if (countShown == 0)
-            cout << "No matching payments found.\n";
-    }
-
-    ReceiptData generateReceipt(const string& paymentId) const
-    {
-        const Payment* p = findPaymentById(paymentId);
-        if (p == nullptr)
-            throw invalid_argument("Payment ID does not exist.");
-
-        ReceiptData receipt;
-        receipt.paymentId = p->getPaymentId();
-        receipt.feeId = p->getFeeId();
-        receipt.studentId = p->getStudentId();
-        receipt.paymentDate = p->getPaymentDate();
-        receipt.amountPaid = p->getAmountPaid();
-        receipt.paymentMethod = p->getPaymentMethod();
-        receipt.status = p->getStatus();
-        receipt.remainingBalance = calculateOutstandingBalance(p->getFeeId());
-
-        cout << "\n========== PAYMENT RECEIPT ==========\n";
-        cout << "Receipt / Payment ID : " << receipt.paymentId << endl;
-        cout << "Fee ID               : " << receipt.feeId << endl;
-        cout << "Student ID           : " << receipt.studentId << endl;
-        cout << "Payment Date         : " << receipt.paymentDate << endl;
-        cout << "Payment Method       : " << receipt.paymentMethod << endl;
-        cout << "Status               : " << receipt.status << endl;
-        cout << "Amount Paid          : Rs." << receipt.amountPaid << endl;
-        cout << "Remaining Balance    : Rs." << receipt.remainingBalance << endl;
-        cout << "=====================================\n";
-
-        return receipt;
-    }
-
-    // ================= MAINTENANCE MANAGEMENT =================
-
-    void addMaintenance(const Maintenance& complaint)
-    {
-        // Exception handling with meaningful rethrow
-        try
-        {
-            complaint.validate();
-        }
-        catch (const invalid_argument&)
-        {
-            cout << "[Validation Error] Maintenance complaint rejected.\n";
-            throw;
-        }
-
-        if (!isValidDate(complaint.getComplaintDate()))
-            throw invalid_argument("Invalid complaint date. Expected YYYY-MM-DD.");
-
-        if (findRoomById(complaint.getRoomId()) == nullptr)
-            throw invalid_argument("Room ID does not exist.");
-
-        if (findStudentById(complaint.getStudentId()) == nullptr)
-            throw invalid_argument("Student ID does not exist.");
-
-        if (findMaintenanceById(complaint.getComplaintId()) != nullptr)
-            throw invalid_argument("Complaint ID already exists.");
-
-        complaints.push_back(complaint);
-        if (complaint.getStatus() == "Pending")
-            pendingMaintenanceQueue.push(complaint.getComplaintId());
-
-        recordAction("Logged maintenance complaint " + complaint.getComplaintId());
-        cout << "Maintenance complaint recorded successfully.\n";
-    }
-
-    void searchMaintenance(const string& id) const
-    {
-        printFoundOrMissing(findMaintenanceById(id), "Maintenance complaint not found.",
-            [](const Maintenance& m) { m.displayMaintenance(); });
-    }
-
-    void assignMaintenanceStaff(const string& complaintId, const string& staffName,
-                                const string& notes = "")
-    {
-        Maintenance* m = findMaintenanceById(complaintId);
-        if (m == nullptr)
-            throw invalid_argument("Complaint ID does not exist.");
-
-        if (trimString(staffName).empty())
-            throw invalid_argument("Staff name cannot be empty.");
-
-        if (m->getStatus() != "Pending")
-            throw invalid_argument("Invalid transition: Staff can only be assigned to Pending complaints.");
-
-        m->assignStaff(staffName, notes);
-        recordAction("Assigned " + staffName + " to " + complaintId);
-        cout << "Maintenance staff assigned successfully.\n";
-    }
-
-    void updateMaintenanceStatus(const string& complaintId, const string& newStatus,
-                                 const string& notes = "", const string& completionDate = "",
-                                 double materialCost = 0.0)
-    {
-        Maintenance* m = findMaintenanceById(complaintId);
-        if (m == nullptr)
-            throw invalid_argument("Complaint ID does not exist.");
-
-        string current = m->getStatus();
-        bool allowed = false;
-
-        if (current == "Assigned" && (newStatus == "In Progress" || newStatus == "Completed"))
-            allowed = true;
-        else if (current == "In Progress" && newStatus == "Completed")
-            allowed = true;
-
-        if (!allowed)
-            throw invalid_argument("Invalid maintenance status transition from " + current + " to " + newStatus + ".");
-
-        if (materialCost < 0.0)
-            throw invalid_argument("Material cost cannot be negative.");
-
-        if (newStatus == "Completed")
-        {
-            if (!isValidDate(completionDate) || completionDate < m->getComplaintDate())
-                throw invalid_argument("Valid completion date (>= complaint date) is required.");
-            m->setCompletionDate(completionDate);
-            m->setMaterialCost(materialCost);
-        }
-
-        if (!notes.empty())
-            m->setActionNotes(notes);
-
-        m->setStatus(newStatus);
-        recordAction("Updated complaint " + complaintId + " to " + newStatus);
-        cout << "Maintenance status updated successfully.\n";
-    }
-
-    // Queue-based FIFO assignment of the next pending complaint
-    string processNextPendingMaintenance(const string& staffName, const string& notes = "")
-    {
-        if (trimString(staffName).empty())
-            throw invalid_argument("Staff name cannot be empty.");
-
-        while (!pendingMaintenanceQueue.empty())
-        {
-            string nextId = pendingMaintenanceQueue.front();
-            pendingMaintenanceQueue.pop();
-
-            Maintenance* m = findMaintenanceById(nextId);
-            if (m != nullptr && m->getStatus() == "Pending")
-            {
-                m->assignStaff(staffName, notes);
-                recordAction("Queue assigned " + nextId + " to " + staffName);
-                cout << "Assigned queued complaint " << nextId << " to " << staffName << ".\n";
-                return nextId;
-            }
-        }
-
-        throw runtime_error("No pending maintenance requests waiting in queue.");
-    }
-
-    void displayMaintenanceRequests() const
-    {
-        printAllOrEmpty(complaints, "No maintenance complaints recorded.",
-            [](const Maintenance& m) { m.displayMaintenance(); });
-    }
-
-    void displayPendingMaintenance() const
-    {
-        cout << "\n----- PENDING MAINTENANCE REPORT -----\n";
-        int pendingCount = recursiveCountPendingMaintenanceHelper(0);
-        if (pendingCount == 0)
-        {
-            cout << "No pending or open maintenance complaints.\n";
-            return;
-        }
-
-        int priorityCounts[PRIORITY_BUCKETS] = {0, 0, 0}; // 0:High, 1:Normal, 2:Low
-        for (const auto& m : complaints)
-        {
-            if (m.getStatus() != "Completed")
-            {
-                m.displayMaintenance();
-                if (m.getPriority() == "High") priorityCounts[0]++;
-                else if (m.getPriority() == "Normal") priorityCounts[1]++;
-                else priorityCounts[2]++;
-            }
-        }
-
-        cout << "Open Summary -> High: " << priorityCounts[0]
-             << " | Normal: " << priorityCounts[1]
-             << " | Low: " << priorityCounts[2]
-             << " | Total Open: " << pendingCount << endl;
-    }
-
-    // ================= SEARCHING, FILTERING & SORTING =================
-
-    // Filter using function pointer
-    void filterMaintenance(MaintenanceFilterFn predicate, const string& heading) const
-    {
-        cout << "\n----- " << heading << " -----\n";
-        int matches = 0;
-        for (const auto& m : complaints)
-        {
-            if (predicate(m))
-            {
-                m.displayMaintenance();
-                matches++;
-            }
-        }
-        if (matches == 0)
-            cout << "No matching maintenance complaints found.\n";
-    }
-
-    // Overloaded filter by category or status
-    void filterMaintenanceByField(const string& fieldType, const string& value) const
-    {
-        cout << "\n----- FILTERED MAINTENANCE (" << fieldType << " = " << value << ") -----\n";
-        int matches = 0;
-        for (const auto& m : complaints)
-        {
-            bool match = false;
-            if (fieldType == "Category" && m.getCategory() == value) match = true;
-            else if (fieldType == "Status" && m.getStatus() == value) match = true;
-            else if (fieldType == "Date" && m.getComplaintDate() == value) match = true;
-
-            if (match)
-            {
-                m.displayMaintenance();
-                matches++;
-            }
-        }
-        if (matches == 0)
-            cout << "No matching maintenance records found.\n";
-    }
-
-    void sortStudentsByName()
-    {
-        if (students.empty())
-        {
-            cout << "No students to sort.\n";
-            return;
-        }
-        sort(students.begin(), students.end(),
-            [](const Student& a, const Student& b) { return a.getName() < b.getName(); });
-        cout << "Students sorted by name.\n";
-        displayAllStudents();
-    }
-
-    void sortRoomsById()
-    {
-        if (rooms.empty())
-        {
-            cout << "No rooms to sort.\n";
-            return;
-        }
-        sort(rooms.begin(), rooms.end()); // Uses Room::operator<
-        cout << "Rooms sorted by Room ID.\n";
-        displayAllRooms();
-    }
-
-    void sortFeesByDueDate()
-    {
-        if (fees.empty())
-        {
-            cout << "No fees to sort.\n";
-            return;
-        }
-        sort(fees.begin(), fees.end(),
-            [](const Fee& a, const Fee& b) { return a.getDueDate() < b.getDueDate(); });
-        cout << "Fees sorted by due date.\n";
-        displayFees(false);
-    }
-
-    void sortMaintenanceByPriority()
-    {
-        if (complaints.empty())
-        {
-            cout << "No maintenance complaints to sort.\n";
-            return;
-        }
-        sort(complaints.begin(), complaints.end(),
-            [](const Maintenance& a, const Maintenance& b)
-            {
-                if (a.getPriorityRank() != b.getPriorityRank())
-                    return a.getPriorityRank() > b.getPriorityRank();
-                return a.getComplaintDate() < b.getComplaintDate();
-            });
-        cout << "Maintenance complaints sorted by priority (High -> Normal -> Low).\n";
-        displayMaintenanceRequests();
-    }
-
-    void sortMaintenanceByDate()
-    {
-        if (complaints.empty())
-        {
-            cout << "No maintenance complaints to sort.\n";
-            return;
-        }
-        sort(complaints.begin(), complaints.end(),
-            [](const Maintenance& a, const Maintenance& b)
-            {
-                return a.getComplaintDate() < b.getComplaintDate();
-            });
-        cout << "Maintenance complaints sorted by date.\n";
-        displayMaintenanceRequests();
-    }
-
-    // ================= REPORTS =================
-
-    // 1. Room occupancy report (uses dynamic memory & pointer arithmetic)
-    void displayOccupancyReport() const
-    {
-        cout << "\n----- ROOM OCCUPANCY REPORT -----\n";
-        if (rooms.empty())
-        {
-            cout << "No rooms registered.\n";
-            return;
-        }
-
-        DynamicRoomSnapshotArray snapshots(rooms.size());
-        int totalCap = 0;
-        int totalOcc = 0;
-
-        for (size_t i = 0; i < rooms.size(); ++i)
-        {
-            int occupied = getOccupiedBedCount(rooms[i].getRoomId());
-            snapshots.setAt(i, {rooms[i].getRoomId(), occupied, rooms[i].getCapacity()});
-            totalCap += rooms[i].getCapacity();
-            totalOcc += occupied;
-        }
-
-        const RoomSnapshot* ptr = snapshots.beginPtr();
-        for (size_t i = 0; i < snapshots.size(); ++i)
-        {
-            const RoomSnapshot* cur = ptr + i; // Pointer arithmetic
-            cout << "Room ID: " << cur->roomId
-                 << " | Occupied: " << cur->occupied
-                 << " | Capacity: " << cur->capacity
-                 << " | Vacant: " << (cur->capacity - cur->occupied)
-                 << " | Occupancy: " << fixed << setprecision(1)
-                 << calculateOccupancyPercentage(cur->occupied, cur->capacity) << "%"
-                 << endl;
-        }
-
-        cout << "Total Capacity: " << totalCap
-             << " | Total Occupied: " << totalOcc
-             << " | Total Vacant: " << (totalCap - totalOcc)
-             << " | Overall Occupancy: " << fixed << setprecision(1)
-             << calculateOccupancyPercentage(totalOcc, totalCap) << "%" << endl;
-    }
-
-    // 2. Vacant room report
-    void displayVacantRoomsReport() const
-    {
-        cout << "\n----- VACANT ROOMS REPORT -----\n";
-        if (rooms.empty())
-        {
-            cout << "No rooms registered.\n";
-            return;
-        }
-
-        int vacantRooms = 0;
-        int totalVacantBeds = 0;
-        for (const auto& r : rooms)
-        {
-            if (r.getStatus() == "Maintenance")
-                continue;
-
-            int occupied = getOccupiedBedCount(r.getRoomId());
-            int vacant = r.getCapacity() - occupied;
-            if (vacant > 0)
-            {
-                vacantRooms++;
-                totalVacantBeds += vacant;
-                cout << "Room ID: " << r.getRoomId()
-                     << " | Hostel: " << r.getHostelId()
-                     << " | Floor: " << r.getFloorNumber()
-                     << " | Type: " << r.getRoomType()
-                     << " | Available Beds: " << vacant << "/" << r.getCapacity()
-                     << endl;
-            }
-        }
-
-        if (vacantRooms == 0)
-            cout << "No vacant rooms available.\n";
-        else
-            cout << "Total Vacant Rooms: " << vacantRooms
-                 << " | Total Vacant Beds: " << totalVacantBeds << endl;
-    }
-
-    // 3. Student / resident list report
-    void displayResidentListReport() const
-    {
-        cout << "\n----- RESIDENT LIST REPORT -----\n";
-        if (students.empty())
-        {
-            cout << "No students registered.\n";
-            return;
-        }
-
-        int activeResidents = 0;
-        for (const auto& s : students)
-        {
-            string roomInfo = "Unallocated";
-            for (const auto& a : allocations)
-            {
-                if (a.getStudentId() == s.getStudentId() && a.getStatus() == "Active")
-                {
-                    roomInfo = "Room " + a.getRoomId() + " (Checked in: " + a.getCheckInDate() + ")";
-                    activeResidents++;
-                    break;
-                }
-            }
-            cout << "ID: " << s.getStudentId()
-                 << " | Name: " << s.getName()
-                 << " | Dept: " << s.getDepartment()
-                 << " | Year: " << s.getYear()
-                 << " | Allocation: " << roomInfo << endl;
-        }
-        cout << "Total Registered Students: " << students.size()
-             << " | Active Residents: " << activeResidents << endl;
-    }
-
-    // 4. Fee dues report (uses template specialization and max_element)
-    void displayFeeDuesReport() const
-    {
-        cout << "\n----- FEE DUES REPORT -----\n";
-        if (fees.empty())
-        {
-            cout << "No fee records found.\n";
-            return;
-        }
-
-        double totalDues = 0.0;
-        int dueCount = 0;
-
-        for (const auto& f : fees)
-        {
-            double balance = calculateOutstandingBalance(f.getFeeId());
-            if (balance > 0.0)
-            {
-                SummaryPrinter<Fee>::printItem(f);
-                cout << "   Due Date: " << f.getDueDate()
-                     << " | Outstanding: Rs." << balance << endl;
-                totalDues += balance;
-                dueCount++;
-            }
-        }
-
-        if (dueCount == 0)
-        {
-            cout << "All fees are fully settled. No outstanding dues.\n";
-            return;
-        }
-
-        auto highestFeeIt = max_element(fees.begin(), fees.end(),
-            [](const Fee& a, const Fee& b) { return b > a; }); // Uses Fee::operator>
-
-        cout << "Total Accounts with Dues: " << dueCount
-             << " | Total Outstanding: Rs." << totalDues << endl;
-        if (highestFeeIt != fees.end())
-            cout << "Highest Payable Fee Record: " << *highestFeeIt << endl;
-    }
-
-    // 5. Payment history report
-    void displayPaymentHistoryReport() const
-    {
-        cout << "\n----- PAYMENT HISTORY REPORT -----\n";
-        if (payments.empty())
-        {
-            cout << "No payment transactions recorded.\n";
-            return;
-        }
-
-        double totalCompleted = 0.0;
-        int completedCount = 0;
-
-        for (const auto& p : payments)
-        {
-            p.displayPayment();
-            if (p.getStatus() == "Completed")
-            {
-                totalCompleted += p.getAmountPaid();
-                completedCount++;
-            }
-        }
-
-        cout << "Total Transactions: " << payments.size()
-             << " | Completed: " << completedCount
-             << " | Total Collected: Rs." << totalCompleted << endl;
-    }
-
-    // 6. Block-wise hostel summary report (uses map & 2D floor-status array)
-    void displayBlockWiseSummaryReport() const
-    {
-        cout << "\n----- BLOCK-WISE HOSTEL SUMMARY -----\n";
-        if (hostels.empty())
-        {
-            cout << "No hostels registered.\n";
-            return;
-        }
-
-        map<string, BlockSummary> blockMap;
-        int floorStatusMatrix[MAX_REPORT_FLOORS][ROOM_STATUS_BUCKETS] = {};
-
-        for (const auto& h : hostels)
-        {
-            BlockSummary bs{h.getHostelId(), h.getHostelName(), h.getBlockName(), 0, 0, 0, 0};
-            blockMap[h.getHostelId()] = bs;
-        }
-
-        for (const auto& r : rooms)
-        {
-            auto it = blockMap.find(r.getHostelId());
-            if (it != blockMap.end())
-            {
-                it->second.totalRooms++;
-                it->second.totalCapacity += r.getCapacity();
-                it->second.occupiedBeds += getOccupiedBedCount(r.getRoomId());
-                if (r.getStatus() == "Maintenance")
-                    it->second.maintenanceRooms++;
-            }
-
-            if (r.getFloorNumber() >= 1 && r.getFloorNumber() <= MAX_REPORT_FLOORS)
-            {
-                int floorIdx = r.getFloorNumber() - 1;
-                int statusIdx = (r.getStatus() == "Available") ? 0
-                              : (r.getStatus() == "Occupied") ? 1 : 2;
-                floorStatusMatrix[floorIdx][statusIdx]++;
-            }
-        }
-
-        for (map<string, BlockSummary>::const_iterator it = blockMap.begin(); it != blockMap.end(); ++it)
-        {
-            const BlockSummary& bs = it->second;
-            cout << "Hostel: " << bs.hostelId << " (" << bs.hostelName << " - " << bs.blockName << ")\n"
-                 << "  Rooms: " << bs.totalRooms
-                 << " | Maintenance Rooms: " << bs.maintenanceRooms
-                 << " | Capacity: " << bs.totalCapacity
-                 << " | Occupied: " << bs.occupiedBeds
-                 << " | Vacant: " << (bs.totalCapacity - bs.occupiedBeds) << endl;
-        }
-
-        cout << "\nFloor-wise Room Status Matrix:\n";
-        for (int f = 0; f < MAX_REPORT_FLOORS; ++f)
-        {
-            int rowSum = floorStatusMatrix[f][0] + floorStatusMatrix[f][1] + floorStatusMatrix[f][2];
-            if (rowSum > 0)
-            {
-                cout << "  Floor " << (f + 1)
-                     << " -> Available: " << floorStatusMatrix[f][0]
-                     << " | Occupied: " << floorStatusMatrix[f][1]
-                     << " | Maintenance: " << floorStatusMatrix[f][2] << endl;
-            }
-        }
-    }
-
-    // 7. Polymorphic directory using base-class pointers (Person*)
-    void displayPeopleDirectoryPolymorphic() const
-    {
-        cout << "\n----- POLYMORPHIC PEOPLE DIRECTORY -----\n";
-        vector<const Person*> people;
-
-        for (const auto& s : students)
-            people.push_back(&s);
-        for (const auto& stf : staffList)
-            people.push_back(&stf);
-
-        if (people.empty())
-        {
-            cout << "No people in directory.\n";
-            return;
-        }
-
-        for (const Person* p : people)
-        {
-            cout << "[Role: " << p->getRole() << "]";
-            p->displayProfile();
-        }
-        cout << "Total Person objects constructed: " << Person::getTotalPersonsCreated() << endl;
-    }
-
-    void displayRecentActivityLog() const
-    {
-        cout << "\n----- RECENT ACTIVITY LOG -----\n";
-        if (activityLog.empty())
-        {
-            cout << "No activity recorded yet.\n";
-            return;
-        }
-        for (list<string>::const_iterator it = activityLog.begin(); it != activityLog.end(); ++it)
-            cout << " - " << *it << endl;
-
-        if (!recentActionStack.empty())
-            cout << "Latest Action: " << recentActionStack.top() << endl;
-    }
-
-    // ================= MEMBER 1 INTEGRATION ACCESSORS =================
-
-    const vector<Student>& getStudents() const { return students; }
     const vector<Hostel>& getHostels() const { return hostels; }
     const vector<Room>& getRooms() const { return rooms; }
+    const vector<Student>& getStudents() const { return students; }
     const vector<Allocation>& getAllocations() const { return allocations; }
     const vector<Fee>& getFees() const { return fees; }
     const vector<Payment>& getPayments() const { return payments; }
     const vector<Maintenance>& getComplaints() const { return complaints; }
-
-    void setStudents(const vector<Student>& data) { students = data; rebuildIndexes(); }
-    void setHostels(const vector<Hostel>& data) { hostels = data; rebuildIndexes(); }
-    void setRooms(const vector<Room>& data) { rooms = data; rebuildIndexes(); }
-    void setAllocations(const vector<Allocation>& data) { allocations = data; rebuildIndexes(); }
-    void setFees(const vector<Fee>& data) { fees = data; rebuildIndexes(); }
-    void setPayments(const vector<Payment>& data) { payments = data; rebuildIndexes(); }
-    void setComplaints(const vector<Maintenance>& data) { complaints = data; rebuildIndexes(); }
-
-    // Rebuild internal sets, queue, and balance map after Member 1 loads records from disk
-    void rebuildIndexes()
-    {
-        registeredStudentIds.clear();
-        for (const auto& s : students)
-        {
-            registeredStudentIds.insert(s.getStudentId());
-            refreshStudentBalance(s.getStudentId());
-        }
-
-        registeredRoomIds.clear();
-        for (const auto& r : rooms)
-        {
-            registeredRoomIds.insert(r.getRoomId());
-            syncRoomAvailability(r.getRoomId());
-        }
-
-        while (!pendingMaintenanceQueue.empty())
-            pendingMaintenanceQueue.pop();
-
-        for (const auto& c : complaints)
-        {
-            if (c.getStatus() == "Pending")
-                pendingMaintenanceQueue.push(c.getComplaintId());
-        }
+    void setData(vector<Hostel> h, vector<Room> r, vector<Student> s, vector<Allocation> a, vector<Fee> f, vector<Payment> p, vector<Maintenance> m) {
+        hostels = move(h); rooms = move(r); students = move(s); allocations = move(a); fees = move(f); payments = move(p); complaints = move(m);
+        studentIds.clear(); for (const auto& x : students) studentIds.insert(x.getStudentId());
+        roomIds.clear(); for (const auto& x : rooms) { roomIds.insert(x.getRoomId()); syncRoom(x.getRoomId()); }
     }
 };
-
-inline int HostelManager::totalOperations = 0;
-
-#endif
