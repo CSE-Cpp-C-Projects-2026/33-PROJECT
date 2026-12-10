@@ -5,54 +5,43 @@
 #include <vector>
 
 namespace HostelSystem {
-    using StudentComparator = bool (*)(const Student&, const Student&);
+    using SortFn = bool (*)(const Student&, const Student&);
     class StudentManager {
-        std::vector<Student> students;
-        const Student* findByIdRec(const std::string& id, size_t idx) const {
-            if (idx >= students.size()) return nullptr;
-            return (students[idx].getId() == id) ? &students[idx] : findByIdRec(id, idx + 1);
-        }
-        static std::string lower(std::string s) {
-            for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            return s;
+        std::vector<Student> student_list;
+        const Student* search_rec(const std::string& id, size_t idx) const {
+            if (idx >= student_list.size()) return nullptr;
+            return (student_list[idx].get_id() == id) ? &student_list[idx] : search_rec(id, idx + 1);
         }
     public:
-        void validate(const Student& s) const {
-            if (Validation::isBlank(s.getId()) || Validation::isBlank(s.getName()) || Validation::isBlank(s.getPhone()) || Validation::isBlank(s.getDepartment()))
+        void check_student(const Student& s) const {
+            if (is_blank(s.get_id()) || is_blank(s.get_name()) || is_blank(s.get_phone()) || is_blank(s.get_department()))
                 throw HostelException("Mandatory fields cannot be blank.");
-            if (Validation::containsDelimiter(s.getId()) || Validation::containsDelimiter(s.getName()) || Validation::containsDelimiter(s.getDepartment()))
+            if (has_pipe(s.get_id()) || has_pipe(s.get_name()) || has_pipe(s.get_department()))
                 throw HostelException("Fields cannot contain '|'.");
-            if (!Validation::isValidPhone(s.getPhone())) throw HostelException("Invalid phone (7-15 digits).");
-            if (!Validation::isValidAge(s.getAge())) throw HostelException("Invalid age (15-100).");
+            if (!is_valid_phone(s.get_phone())) throw HostelException("Invalid phone number.");
+            if (!is_valid_age(s.get_age())) throw HostelException("Invalid age (15-100).");
         }
-        void addStudent(const Student& s) {
-            validate(s);
-            if (findByIdRec(s.getId(), 0)) throw HostelException("Duplicate student ID: " + s.getId());
-            students.push_back(s);
+        void add_student(const Student& s) {
+            check_student(s);
+            if (search_rec(s.get_id(), 0)) throw HostelException("Duplicate student ID: " + s.get_id());
+            student_list.push_back(s);
         }
-        Student* findById(const std::string& id) {
-            auto it = std::find_if(students.begin(), students.end(), [&](const Student& s) { return s.getId() == id; });
-            return it != students.end() ? &(*it) : nullptr;
+        Student* find_by_id(const std::string& id) {
+            auto it = std::find_if(student_list.begin(), student_list.end(), [&](const Student& s) { return s.get_id() == id; });
+            return it != student_list.end() ? &(*it) : nullptr;
         }
-        const Student* findById(const std::string& id) const { return findByIdRec(id, 0); }
-        std::vector<Student> findByName(const std::string& q) const {
-            std::vector<Student> out; std::string n = lower(Validation::trim(q));
-            for (const auto& s : students) if (!n.empty() && lower(s.getName()).find(n) != std::string::npos) out.push_back(s);
-            return out;
+        const Student* find_by_id(const std::string& id) const { return search_rec(id, 0); }
+        bool update_student(const std::string& id, const std::string& n, const std::string& p, int a, const std::string& d, const std::string& pr) {
+            Student* t = find_by_id(id); if (!t) return false;
+            Student u(id, n, p, a, d, pr); check_student(u); t->update_info(n, p, a, d, pr); return true;
         }
-        bool updateStudent(const std::string& id, const std::string& n, const std::string& p, int a, const std::string& d, const std::string& pr) {
-            Student* t = findById(id); if (!t) return false;
-            Student u(id, n, p, a, d, pr); validate(u); t->updateStudent(n, p, a, d, pr); return true;
+        void show_all() const {
+            if (student_list.empty()) { std::cout << "No student records.\n"; return; }
+            for (size_t i = 0; i < student_list.size(); ++i) std::cout << (i + 1) << ". " << student_list[i] << "\n";
         }
-        void displayAll() const {
-            if (students.empty()) { std::cout << "No student records.\n"; return; }
-            for (size_t i = 0; i < students.size(); ++i) std::cout << (i + 1) << ". " << students[i] << "\n";
-        }
-        void sortBy(StudentComparator cmp) { if (cmp) std::sort(students.begin(), students.end(), cmp); }
-        void sortById() { sortBy([](const Student& a, const Student& b) { return a.getId() < b.getId(); }); }
-        void sortByName() { sortBy([](const Student& a, const Student& b) { return lower(a.getName()) < lower(b.getName()); }); }
-        const std::vector<Student>& getStudents() const { return students; }
-        void setStudents(const std::vector<Student>& l) { students = l; }
-        size_t getCount() const { return students.size(); }
+        void sort_students(SortFn cmp) { if (cmp) std::sort(student_list.begin(), student_list.end(), cmp); }
+        const std::vector<Student>& get_list() const { return student_list; }
+        void set_list(const std::vector<Student>& l) { student_list = l; }
+        size_t get_count() const { return student_list.size(); }
     };
 }

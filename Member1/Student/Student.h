@@ -6,39 +6,38 @@ namespace HostelSystem {
     class FileManager;
     class Person {
     protected:
-        std::string id, name, phone;
-        static inline int personCount = 0;
+        std::string person_id, full_name, phone_number;
+        static inline int total_people = 0;
     public:
-        Person() { ++personCount; }
-        Person(const std::string& id, const std::string& name, const std::string& phone) : id(id), name(name), phone(phone) { ++personCount; }
-        virtual ~Person() { if (personCount > 0) --personCount; }
-        virtual void displayDetails() const { std::cout << "ID: " << id << " | Name: " << name << " | Phone: " << phone << "\n"; }
-        std::string getId() const { return id; }
-        std::string getName() const { return name; }
-        std::string getPhone() const { return phone; }
-        static int getPersonCount() { return personCount; }
+        Person() { ++total_people; }
+        Person(const std::string& id, const std::string& name, const std::string& phone) : person_id(id), full_name(name), phone_number(phone) { ++total_people; }
+        virtual ~Person() { if (total_people > 0) --total_people; }
+        virtual void show_details() const { std::cout << "ID: " << person_id << " | Name: " << full_name << " | Phone: " << phone_number << "\n"; }
+        std::string get_id() const { return person_id; }
+        std::string get_name() const { return full_name; }
+        std::string get_phone() const { return phone_number; }
     };
 
     class Student : public Person {
-        int age = 0;
-        std::string department, hostelPreference;
+        int student_age = 0;
+        std::string department_name, hostel_choice;
     public:
         Student() = default;
         Student(const std::string& id, const std::string& name, const std::string& phone, int age, const std::string& dept, const std::string& pref)
-            : Person(id, name, phone), age(age), department(dept), hostelPreference(pref) {}
-        void updateStudent(const std::string& n, const std::string& p, int a, const std::string& d, const std::string& pr) {
-            name = n; phone = p; age = a; department = d; hostelPreference = pr;
+            : Person(id, name, phone), student_age(age), department_name(dept), hostel_choice(pref) {}
+        void update_info(const std::string& n, const std::string& p, int a, const std::string& d, const std::string& pr) {
+            full_name = n; phone_number = p; student_age = a; department_name = d; hostel_choice = pr;
         }
-        void displayDetails() const override {
-            Person::displayDetails();
-            std::cout << "Age: " << age << " | Dept: " << department << " | Pref: " << hostelPreference << "\n";
+        void show_details() const override {
+            Person::show_details();
+            std::cout << "Age: " << student_age << " | Dept: " << department_name << " | Pref: " << hostel_choice << "\n";
         }
-        int getAge() const { return age; }
-        std::string getDepartment() const { return department; }
-        std::string getHostelPreference() const { return hostelPreference; }
-        bool operator==(const Student& o) const { return id == o.id; }
+        int get_age() const { return student_age; }
+        std::string get_department() const { return department_name; }
+        std::string get_preference() const { return hostel_choice; }
+        bool operator==(const Student& o) const { return person_id == o.person_id; }
         friend std::ostream& operator<<(std::ostream& os, const Student& s) {
-            return os << "[" << s.id << "] " << s.name << " | Phone: " << s.phone << " | Age: " << s.age << " | Dept: " << s.department << " | Pref: " << s.hostelPreference;
+            return os << "[" << s.person_id << "] " << s.full_name << " | Phone: " << s.phone_number << " | Age: " << s.student_age << " | Dept: " << s.department_name;
         }
         friend class FileManager;
     };

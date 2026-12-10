@@ -12,149 +12,112 @@
 #include "HostelUtils.h"
 using namespace std;
 
-typedef bool (*MaintenanceFilterFn)(const Maintenance&);
-typedef double (*FeeFormulaFn)(double, double);
-inline bool isHighPriorityComplaint(const Maintenance& m) { return m.getPriority() == "High"; }
-inline double standardPayableFormula(double a, double c) { return a - c; }
-inline double lateFeePayableFormula(double a, double c) { return (a - c) + 250.0; }
+typedef bool (*FilterFn)(const Maintenance&);
+inline bool is_high_priority(const Maintenance& m) { return m.get_priority() == "High"; }
 
 class HostelManager {
-    vector<Student> students; vector<Hostel> hostels; vector<Room> rooms;
-    vector<Allocation> allocations; vector<Fee> fees; vector<Payment> payments;
-    vector<Maintenance> complaints; vector<MaintenanceStaff> staffList;
-    set<string> studentIds, roomIds; queue<string> pendingQueue;
-    stack<string> actionStack; list<string> activityLog; map<string, double> balanceMap;
-    static inline int totalOperations = 0;
+    vector<Student> student_list; vector<Hostel> hostel_list; vector<Room> room_list;
+    vector<Allocation> alloc_list; vector<Fee> fee_list; vector<Payment> pay_list;
+    vector<Maintenance> comp_list; vector<MaintenanceStaff> staff_list;
+    set<string> student_ids, room_ids; queue<string> pending_queue;
+    stack<string> action_stack; list<string> log_list; map<string, double> balance_map;
+    static inline int total_ops = 0;
 
-    void log(const string& s) { ++totalOperations; actionStack.push(s); activityLog.push_back(s); }
-    template <typename T, typename G> static T* findId(vector<T>& v, const string& id, G g) {
+    void log_op(const string& s) { ++total_ops; action_stack.push(s); log_list.push_back(s); }
+    template <typename T, typename G> static T* find_id(vector<T>& v, const string& id, G g) {
         auto it = find_if(v.begin(), v.end(), [&](const T& x) { return g(x) == id; });
         return it != v.end() ? &(*it) : nullptr;
     }
-    int occupiedBeds(const string& rid) const {
-        return static_cast<int>(count_if(allocations.begin(), allocations.end(),
-            [&](const Allocation& a) { return a.getRoomId() == rid && a.getStatus() == "Active"; }));
+    int occupied_beds(const string& rid) const {
+        return static_cast<int>(count_if(alloc_list.begin(), alloc_list.end(),
+            [&](const Allocation& a) { return a.get_room_id() == rid && a.get_status() == "Active"; }));
     }
-    void syncRoom(const string& rid) {
-        Room* r = findId(rooms, rid, [](const Room& x) { return x.getRoomId(); });
-        if (r && r->getStatus() != "Maintenance") r->setStatus(occupiedBeds(rid) >= r->getCapacity() ? "Occupied" : "Available");
+    void sync_room(const string& rid) {
+        Room* r = find_id(room_list, rid, [](const Room& x) { return x.get_room_id(); });
+        if (r && r->get_status() != "Maintenance") r->set_status(occupied_beds(rid) >= r->get_capacity() ? "Occupied" : "Available");
     }
-    void recStudents(size_t i) const { if (i < students.size()) { students[i].displayProfile(); recStudents(i + 1); } }
-    int recPending(size_t i) const { return i >= complaints.size() ? 0 : (complaints[i].getStatus() != "Completed") + recPending(i + 1); }
+    int count_pending_rec(size_t i) const { return i >= comp_list.size() ? 0 : (comp_list[i].get_status() != "Completed") + count_pending_rec(i + 1); }
 public:
-    HostelManager() {
-        staffList.emplace_back("STF01", "Kumar", "9876500001", "Electrical", true);
-        staffList.emplace_back("STF02", "Suresh", "9876500002", "Plumbing", true);
+    HostelManager() { staff_list.emplace_back("STF01", "Kumar", "9876500001", "Electrical", true); }
+    void add_hostel(const Hostel& h) {
+        if (is_blank_str(h.get_hostel_id()) || is_blank_str(h.get_hostel_name()) || h.get_total_floors() <= 0) throw invalid_argument("Invalid hostel.");
+        if (find_id(hostel_list, h.get_hostel_id(), [](const Hostel& x) { return x.get_hostel_id(); })) throw invalid_argument("Duplicate Hostel ID.");
+        hostel_list.push_back(h); log_op("Hostel " + h.get_hostel_id());
     }
-    static int getTotalOperations() { return totalOperations; }
-    void addHostel(const Hostel& h) {
-        if (isBlankString(h.getHostelId()) || isBlankString(h.getHostelName()) || h.getTotalFloors() <= 0) throw invalid_argument("Invalid hostel details.");
-        if (findId(hostels, h.getHostelId(), [](const Hostel& x) { return x.getHostelId(); })) throw invalid_argument("Duplicate Hostel ID.");
-        hostels.push_back(h); log("Added hostel " + h.getHostelId());
+    void add_room(const Room& r) {
+        if (is_blank_str(r.get_room_id()) || r.get_capacity() <= 0 || room_ids.count(r.get_room_id())) throw invalid_argument("Invalid or duplicate room.");
+        Hostel* h = find_id(hostel_list, r.get_hostel_id(), [](const Hostel& x) { return x.get_hostel_id(); });
+        if (!h || r.get_floor_number() < 1 || r.get_floor_number() > h->get_total_floors()) throw invalid_argument("Invalid hostel or floor.");
+        room_list.push_back(r); room_ids.insert(r.get_room_id()); log_op("Room " + r.get_room_id());
     }
-    void addRoom(const Room& r) {
-        if (isBlankString(r.getRoomId()) || r.getCapacity() <= 0) throw invalid_argument("Invalid room details.");
-        if (roomIds.count(r.getRoomId())) throw invalid_argument("Duplicate Room ID.");
-        Hostel* h = findId(hostels, r.getHostelId(), [](const Hostel& x) { return x.getHostelId(); });
-        if (!h || r.getFloorNumber() < 1 || r.getFloorNumber() > h->getTotalFloors()) throw invalid_argument("Invalid hostel or floor.");
-        rooms.push_back(r); roomIds.insert(r.getRoomId()); log("Added room " + r.getRoomId());
+    void add_student(const Student& s) {
+        if (is_blank_str(s.get_student_id()) || is_blank_str(s.get_name()) || !is_valid_phone_10(s.get_phone()) || s.get_year() < 1 || s.get_year() > 4)
+            throw invalid_argument("Invalid student.");
+        if (student_ids.count(s.get_student_id())) throw invalid_argument("Duplicate Student ID.");
+        student_list.push_back(s); student_ids.insert(s.get_student_id()); log_op("Student " + s.get_student_id());
     }
-    void addStudent(const Student& s) {
-        if (isBlankString(s.getStudentId()) || isBlankString(s.getName()) || !isValidPhoneDigits(s.getPhone()) || s.getYear() < 1 || s.getYear() > 4)
-            throw invalid_argument("Invalid student details.");
-        if (studentIds.count(s.getStudentId())) throw invalid_argument("Duplicate Student ID.");
-        students.push_back(s); studentIds.insert(s.getStudentId()); log("Added student " + s.getStudentId());
+    void add_allocation(const Allocation& a) {
+        if (!student_ids.count(a.get_student_id())) throw invalid_argument("Unknown Student.");
+        Room* r = find_id(room_list, a.get_room_id(), [](const Room& x) { return x.get_room_id(); });
+        if (!r || r->get_status() == "Maintenance") throw invalid_argument("Room unavailable.");
+        if (a.get_status() == "Active" && occupied_beds(r->get_room_id()) >= r->get_capacity()) throw invalid_argument("Room full.");
+        alloc_list.push_back(a); sync_room(r->get_room_id()); log_op("Alloc " + a.get_allocation_id());
     }
-    void addAllocation(const Allocation& a) {
-        if (!studentIds.count(a.getStudentId())) throw invalid_argument("Unknown Student ID.");
-        Room* r = findId(rooms, a.getRoomId(), [](const Room& x) { return x.getRoomId(); });
-        if (!r || r->getStatus() == "Maintenance") throw invalid_argument("Room unavailable.");
-        if (findId(allocations, a.getAllocationId(), [](const Allocation& x) { return x.getAllocationId(); })) throw invalid_argument("Duplicate Allocation ID.");
-        if (a.getStatus() == "Active" && occupiedBeds(r->getRoomId()) >= r->getCapacity()) throw invalid_argument("Room capacity exceeded.");
-        allocations.push_back(a); syncRoom(r->getRoomId()); log("Allocated " + a.getAllocationId());
+    void check_in(const string& aid, const string& dt) {
+        Allocation* a = find_id(alloc_list, aid, [](const Allocation& x) { return x.get_allocation_id(); });
+        Room* r = a ? find_id(room_list, a->get_room_id(), [](const Room& x) { return x.get_room_id(); }) : nullptr;
+        if (!a || !r || a->get_status() != "Pending" || occupied_beds(r->get_room_id()) >= r->get_capacity()) throw invalid_argument("Check-in failed.");
+        a->set_status("Active"); a->set_checkin_date(dt); sync_room(r->get_room_id());
     }
-    void checkIn(const string& aid, const string& dt) {
-        Allocation* a = findId(allocations, aid, [](const Allocation& x) { return x.getAllocationId(); });
-        Room* r = a ? findId(rooms, a->getRoomId(), [](const Room& x) { return x.getRoomId(); }) : nullptr;
-        if (!a || !r || a->getStatus() != "Pending" || occupiedBeds(r->getRoomId()) >= r->getCapacity()) throw invalid_argument("Check-in rejected.");
-        a->setStatus("Active"); a->setCheckInDate(dt); syncRoom(r->getRoomId()); log("Checked in " + aid);
+    void check_out(const string& aid, const string& dt) {
+        Allocation* a = find_id(alloc_list, aid, [](const Allocation& x) { return x.get_allocation_id(); });
+        if (!a || a->get_status() != "Active") throw invalid_argument("Check-out failed.");
+        a->set_status("Completed"); a->set_checkout_date(dt); sync_room(a->get_room_id());
     }
-    void checkOut(const string& aid, const string& dt) {
-        Allocation* a = findId(allocations, aid, [](const Allocation& x) { return x.getAllocationId(); });
-        if (!a || a->getStatus() != "Active") throw invalid_argument("Check-out rejected.");
-        a->setStatus("Completed"); a->setCheckOutDate(dt); syncRoom(a->getRoomId()); log("Checked out " + aid);
+    void transfer_room(const string& sid, const string& new_rid, const string& dt, const string& new_aid) {
+        for (auto& a : alloc_list) if (a.get_student_id() == sid && a.get_status() == "Active") { a.set_status("Transferred"); a.set_checkout_date(dt); sync_room(a.get_room_id()); }
+        add_allocation(Allocation(new_aid, sid, new_rid, dt, dt, "", "Active"));
     }
-    void transfer(const string& sid, const string& newRid, const string& dt, const string& newAid) {
-        for (auto& a : allocations) if (a.getStudentId() == sid && a.getStatus() == "Active") { a.setStatus("Transferred"); a.setCheckOutDate(dt); syncRoom(a.getRoomId()); }
-        addAllocation(Allocation(newAid, sid, newRid, dt, dt, "", "Active"));
+    void add_fee(const Fee& f) {
+        if (!student_ids.count(f.get_student_id()) || f.get_amount() < 0 || f.get_concession() < 0 || f.get_concession() > f.get_amount()) throw invalid_argument("Invalid fee.");
+        fee_list.push_back(f); balance_map[f.get_student_id()] += f.get_payable();
     }
-    void cancelAlloc(const string& aid) {
-        Allocation* a = findId(allocations, aid, [](const Allocation& x) { return x.getAllocationId(); });
-        if (!a || a->getStatus() != "Pending") throw invalid_argument("Only Pending allocation can be cancelled.");
-        a->setStatus("Cancelled"); log("Cancelled " + aid);
-    }
-    void addFee(const Fee& f) {
-        if (!studentIds.count(f.getStudentId()) || f.getAmount() < 0 || f.getConcession() < 0 || f.getConcession() > f.getAmount())
-            throw invalid_argument("Invalid fee record.");
-        if (findId(fees, f.getFeeId(), [](const Fee& x) { return x.getFeeId(); })) throw invalid_argument("Duplicate Fee ID.");
-        fees.push_back(f); balanceMap[f.getStudentId()] += f.getPayable(); log("Added fee " + f.getFeeId());
-    }
-    double feeBalance(const string& fid) const {
-        const Fee* f = findId(const_cast<vector<Fee>&>(fees), fid, [](const Fee& x) { return x.getFeeId(); });
+    double fee_balance(const string& fid) const {
+        const Fee* f = find_id(const_cast<vector<Fee>&>(fee_list), fid, [](const Fee& x) { return x.get_fee_id(); });
         if (!f) return 0.0;
-        double paid = 0.0;
-        for (const auto& p : payments) if (p.getFeeId() == fid && p.getStatus() == "Completed") paid += p.getAmountPaid();
-        return max(0.0, f->getPayable() - paid);
+        double paid = 0.0; for (const auto& p : pay_list) if (p.get_fee_id() == fid && p.get_status() == "Completed") paid += p.get_paid_amount();
+        return max(0.0, f->get_payable() - paid);
     }
-    void addPayment(const Payment& p) {
-        if (p.getAmountPaid() <= 0 || findId(payments, p.getPaymentId(), [](const Payment& x) { return x.getPaymentId(); }))
-            throw invalid_argument("Invalid or duplicate payment.");
-        double bal = feeBalance(p.getFeeId());
-        if (bal <= 0.0 || p.getAmountPaid() > bal) throw invalid_argument("Fee already paid or amount exceeds balance.");
-        payments.push_back(p); balanceMap[p.getStudentId()] = max(0.0, balanceMap[p.getStudentId()] - p.getAmountPaid());
-        cout << "Receipt: " << p.getPaymentId() << " | Paid: Rs." << p.getAmountPaid() << " | Balance: Rs." << feeBalance(p.getFeeId()) << "\n";
-        log("Payment " + p.getPaymentId());
+    void add_payment(const Payment& p) {
+        double bal = fee_balance(p.get_fee_id());
+        if (p.get_paid_amount() <= 0 || bal <= 0.0 || p.get_paid_amount() > bal) throw invalid_argument("Invalid payment.");
+        pay_list.push_back(p); balance_map[p.get_student_id()] = max(0.0, balance_map[p.get_student_id()] - p.get_paid_amount());
+        cout << "Receipt: " << p.get_payment_id() << " | Paid: Rs." << p.get_paid_amount() << " | Bal: Rs." << fee_balance(p.get_fee_id()) << "\n";
     }
-    void addMaintenance(const Maintenance& m) {
-        if (!roomIds.count(m.getRoomId()) || !studentIds.count(m.getStudentId()) || isBlankString(m.getDescription()))
-            throw invalid_argument("Invalid complaint.");
-        if (findId(complaints, m.getComplaintId(), [](const Maintenance& x) { return x.getComplaintId(); })) throw invalid_argument("Duplicate Complaint ID.");
-        complaints.push_back(m); if (m.getStatus() == "Pending") pendingQueue.push(m.getComplaintId());
-        log("Complaint " + m.getComplaintId());
+    void add_complaint(const Maintenance& m) {
+        if (!room_ids.count(m.get_room_id()) || !student_ids.count(m.get_student_id()) || is_blank_str(m.get_description())) throw invalid_argument("Invalid complaint.");
+        comp_list.push_back(m); if (m.get_status() == "Pending") pending_queue.push(m.get_complaint_id());
     }
-    void processNextMaintenance(const string& staff, const string& notes) {
-        if (pendingQueue.empty()) { cout << "No pending complaints.\n"; return; }
-        string cid = pendingQueue.front(); pendingQueue.pop();
-        Maintenance* m = findId(complaints, cid, [](const Maintenance& x) { return x.getComplaintId(); });
-        if (m) { m->setStatus("Assigned"); m->setAssignedStaff(staff); m->setActionNotes(notes); cout << "Assigned " << cid << " to " << staff << "\n"; }
+    void show_summary() const {
+        int number_of_rooms = static_cast<int>(room_list.size());
+        cout << "Hostels: " << hostel_list.size() << " | Rooms: " << number_of_rooms << " | Students: " << student_list.size() << " | Open Maint: " << count_pending_rec(0) << "\n";
+        RoomSnapArray snaps(room_list.size()); size_t idx = 0;
+        for (RoomSnap* p = snaps.begin(); p != snaps.end(); ++p, ++idx) { p->room_id = room_list[idx].get_room_id(); p->occupied = occupied_beds(p->room_id); p->capacity = room_list[idx].get_capacity(); }
     }
-    void updateMaintenance(const string& cid, const string& st, const string& notes, const string& compDate, double cost) {
-        Maintenance* m = findId(complaints, cid, [](const Maintenance& x) { return x.getComplaintId(); });
-        if (!m || cost < 0) throw invalid_argument("Invalid complaint or cost.");
-        m->setStatus(st); m->setActionNotes(notes); m->setCompletionDate(compDate); m->setMaterialCost(cost); log("Updated " + cid);
+    void show_people() const {
+        vector<const Person*> dir; for (const auto& s : student_list) dir.push_back(&s); for (const auto& st : staff_list) dir.push_back(&st);
+        for (const Person* p : dir) p->show_profile();
     }
-    void sortRooms() { sort(rooms.begin(), rooms.end()); }
-    void filterMaint(MaintenanceFilterFn fn) const { for (const auto& m : complaints) if (fn(m)) cout << m.getComplaintId() << " (" << m.getPriority() << ")\n"; }
-    void displaySummary() const {
-        cout << "Hostels: " << hostels.size() << " | Rooms: " << rooms.size() << " | Students: " << students.size()
-             << " | Open Maint (rec): " << recPending(0) << "\n";
-        DynamicRoomSnapshotArray snaps(rooms.size()); size_t idx = 0;
-        for (RoomSnapshot* p = snaps.begin(); p != snaps.end(); ++p, ++idx) { p->roomId = rooms[idx].getRoomId(); p->occupied = occupiedBeds(p->roomId); p->capacity = rooms[idx].getCapacity(); }
-    }
-    void displayPeople() const {
-        vector<const Person*> dir; for (const auto& s : students) dir.push_back(&s); for (const auto& st : staffList) dir.push_back(&st);
-        for (const Person* p : dir) p->displayProfile();
-    }
-    const vector<Hostel>& getHostels() const { return hostels; }
-    const vector<Room>& getRooms() const { return rooms; }
-    const vector<Student>& getStudents() const { return students; }
-    const vector<Allocation>& getAllocations() const { return allocations; }
-    const vector<Fee>& getFees() const { return fees; }
-    const vector<Payment>& getPayments() const { return payments; }
-    const vector<Maintenance>& getComplaints() const { return complaints; }
-    void setData(vector<Hostel> h, vector<Room> r, vector<Student> s, vector<Allocation> a, vector<Fee> f, vector<Payment> p, vector<Maintenance> m) {
-        hostels = move(h); rooms = move(r); students = move(s); allocations = move(a); fees = move(f); payments = move(p); complaints = move(m);
-        studentIds.clear(); for (const auto& x : students) studentIds.insert(x.getStudentId());
-        roomIds.clear(); for (const auto& x : rooms) { roomIds.insert(x.getRoomId()); syncRoom(x.getRoomId()); }
+    const vector<Hostel>& get_hostels() const { return hostel_list; }
+    const vector<Room>& get_rooms() const { return room_list; }
+    const vector<Student>& get_students() const { return student_list; }
+    const vector<Allocation>& get_allocations() const { return alloc_list; }
+    const vector<Fee>& get_fees() const { return fee_list; }
+    const vector<Payment>& get_payments() const { return pay_list; }
+    const vector<Maintenance>& get_complaints() const { return comp_list; }
+    void set_data(vector<Hostel> h, vector<Room> r, vector<Student> s, vector<Allocation> a, vector<Fee> f, vector<Payment> p, vector<Maintenance> m) {
+        hostel_list = move(h); room_list = move(r); student_list = move(s); alloc_list = move(a); fee_list = move(f); pay_list = move(p); comp_list = move(m);
+        student_ids.clear(); for (const auto& x : student_list) student_ids.insert(x.get_student_id());
+        room_ids.clear(); for (const auto& x : room_list) { room_ids.insert(x.get_room_id()); sync_room(x.get_room_id()); }
     }
 };
