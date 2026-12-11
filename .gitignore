@@ -1,5 +1,23 @@
-# Ignore compiled C++ executable files
-*.exe
+# Visual Studio temporary files
+.vs/
+**/.vs/
 
-# Ignore VS Code local settings
+# VS Code local settings
 .vscode/
+
+# Build output
+Debug/
+Release/
+x64/
+x86/
+
+# Compiled files
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.idb
+*.tlog/
+
+# User-specific Visual Studio files
+*.vcxproj.user
