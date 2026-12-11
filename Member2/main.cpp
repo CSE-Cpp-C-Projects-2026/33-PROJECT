@@ -43,7 +43,9 @@ static void handleHostelMenu(HostelManager& manager)
     cout << "\n--- HOSTEL MANAGEMENT ---\n"
          << "1. Add Hostel\n"
          << "2. Search Hostel by ID\n"
-         << "3. Display All Hostels\n";
+         << "3. Update Hostel\n"
+         << "4. Delete Hostel\n"
+         << "5. Display All Hostels\n";
     int choice = readInt("Select option: ");
     switch (choice)
     {
@@ -61,10 +63,65 @@ static void handleHostelMenu(HostelManager& manager)
         manager.searchHostel(readLine("Enter Hostel ID: "));
         break;
     case 3:
+    {
+        string id = readLine("Existing Hostel ID: ");
+        string name = readLine("New Hostel Name: ");
+        string block = readLine("New Block Name: ");
+        string addr = readLine("New Address: ");
+        int floors = readInt("New Total Floors: ");
+        manager.updateHostel(id, name, block, addr, floors);
+        break;
+    }
+    case 4:
+        manager.deleteHostel(readLine("Enter Hostel ID to delete: "));
+        break;
+    case 5:
         manager.displayAllHostels();
         break;
     default:
         cout << "Invalid Hostel Management option.\n";
+    }
+}
+
+static void handleFloorMenu(HostelManager& manager)
+{
+    cout << "\n--- FLOOR MANAGEMENT ---\n"
+         << "1. Add Floor\n"
+         << "2. Search Floor by ID\n"
+         << "3. Update Floor\n"
+         << "4. Delete Floor\n"
+         << "5. Display All Floors\n";
+    int choice = readInt("Select option: ");
+    switch (choice)
+    {
+    case 1:
+    {
+        string fId = readLine("Floor ID: ");
+        string hId = readLine("Hostel ID: ");
+        int fNum = readInt("Floor Number: ");
+        string fName = readLine("Floor Name: ");
+        manager.addFloor(Floor(fId, hId, fNum, fName));
+        break;
+    }
+    case 2:
+        manager.searchFloor(readLine("Enter Floor ID: "));
+        break;
+    case 3:
+    {
+        string fId = readLine("Existing Floor ID: ");
+        int fNum = readInt("New Floor Number: ");
+        string fName = readLine("New Floor Name: ");
+        manager.updateFloor(fId, fNum, fName);
+        break;
+    }
+    case 4:
+        manager.deleteFloor(readLine("Enter Floor ID to delete: "));
+        break;
+    case 5:
+        manager.displayAllFloors();
+        break;
+    default:
+        cout << "Invalid Floor Management option.\n";
     }
 }
 
@@ -74,7 +131,9 @@ static void handleRoomMenu(HostelManager& manager)
          << "1. Add Room\n"
          << "2. Search Room by ID\n"
          << "3. Update Room Status\n"
-         << "4. Display All Rooms\n";
+         << "4. Update Room Details\n"
+         << "5. Delete Room\n"
+         << "6. Display All Rooms\n";
     int choice = readInt("Select option: ");
     switch (choice)
     {
@@ -102,6 +161,19 @@ static void handleRoomMenu(HostelManager& manager)
         break;
     }
     case 4:
+    {
+        string rId = readLine("Existing Room ID: ");
+        string type = readLine("New Room Type: ");
+        int cap = readInt("New Capacity: ");
+        string fac = readLine("New Facilities: ");
+        string st = readLine("New Status (Available/Occupied/Maintenance): ");
+        manager.updateRoom(rId, type, cap, fac, st);
+        break;
+    }
+    case 5:
+        manager.deleteRoom(readLine("Enter Room ID to delete: "));
+        break;
+    case 6:
         manager.displayAllRooms();
         break;
     default:
@@ -502,32 +574,34 @@ int main()
     {
         cout << "\n==================== MAIN MENU ====================\n"
              << "1.  Hostel Management\n"
-             << "2.  Room Management\n"
-             << "3.  Student Management\n"
-             << "4.  Room Allocation\n"
-             << "5.  Check-in / Check-out\n"
-             << "6.  Room Transfer\n"
-             << "7.  Fee Management\n"
-             << "8.  Payment Management\n"
-             << "9.  Maintenance Management\n"
-             << "10. Reports\n"
-             << "11. Search and Sort\n"
-             << "12. Save / Load integration with Member 1\n"
-             << "13. Exit\n"
+             << "2.  Floor Management\n"
+             << "3.  Room Management\n"
+             << "4.  Student Management\n"
+             << "5.  Room Allocation\n"
+             << "6.  Check-in / Check-out\n"
+             << "7.  Room Transfer\n"
+             << "8.  Fee Management\n"
+             << "9.  Payment Management\n"
+             << "10. Maintenance Management\n"
+             << "11. Reports\n"
+             << "12. Search and Sort\n"
+             << "13. Save / Load Data (Text & Binary)\n"
+             << "14. Exit\n"
              << "===================================================\n";
 
-        choice = readInt("Enter your choice (1-13): ");
+        choice = readInt("Enter your choice (1-14): ");
 
         try
         {
             switch (choice)
             {
             case 1: handleHostelMenu(manager); break;
-            case 2: handleRoomMenu(manager); break;
-            case 3: handleStudentMenu(manager); break;
-            case 4: handleAllocationMenu(manager); break;
-            case 5: handleCheckInOutMenu(manager); break;
-            case 6:
+            case 2: handleFloorMenu(manager); break;
+            case 3: handleRoomMenu(manager); break;
+            case 4: handleStudentMenu(manager); break;
+            case 5: handleAllocationMenu(manager); break;
+            case 6: handleCheckInOutMenu(manager); break;
+            case 7:
             {
                 string sId = readLine("Student ID: ");
                 string newRoom = readLine("Target Room ID: ");
@@ -536,25 +610,25 @@ int main()
                 manager.transferStudent(sId, newRoom, tDate, newAllocId);
                 break;
             }
-            case 7: handleFeeMenu(manager); break;
-            case 8: handlePaymentMenu(manager); break;
-            case 9: handleMaintenanceMenu(manager); break;
-            case 10: handleReportsMenu(manager); break;
-            case 11: handleSearchSortMenu(manager); break;
-            case 12: handlePersistenceMenu(manager); break;
-            case 13:
+            case 8: handleFeeMenu(manager); break;
+            case 9: handlePaymentMenu(manager); break;
+            case 10: handleMaintenanceMenu(manager); break;
+            case 11: handleReportsMenu(manager); break;
+            case 12: handleSearchSortMenu(manager); break;
+            case 13: handlePersistenceMenu(manager); break;
+            case 14:
                 cout << "Exiting Hostel Management System. Total operations: "
                      << HostelManager::getTotalOperations() << endl;
                 break;
             default:
-                cout << "Invalid menu selection (" << choice << "). Please enter 1 to 13.\n";
+                cout << "Invalid menu selection (" << choice << "). Please enter 1 to 14.\n";
             }
         }
         catch (const exception& e)
         {
             cout << "Operation rejected: " << e.what() << endl;
         }
-    } while (choice != 13);
+    } while (choice != 14);
 
     return 0;
 }

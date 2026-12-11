@@ -185,6 +185,11 @@ public:
               << h.getTotalFloors() << "\n";
         });
 
+        saveText(mgr.getFloors(), dir + "/floors.txt", [](ofstream& o, const Floor& f) {
+            o << escapeText(f.getFloorId()) << "|" << escapeText(f.getHostelId()) << "|"
+              << f.getFloorNumber() << "|" << escapeText(f.getFloorName()) << "\n";
+        });
+
         saveText(mgr.getRooms(), dir + "/rooms.txt", [](ofstream& o, const Room& r) {
             o << escapeText(r.getRoomId()) << "|" << escapeText(r.getHostelId()) << "|"
               << r.getFloorNumber() << "|" << r.getRoomNumber() << "|"
@@ -234,12 +239,16 @@ public:
 
     static bool loadAllText(HostelManager& mgr, const string& dir = "data")
     {
-        vector<Hostel> h; vector<Room> r; vector<Student> s;
+        vector<Hostel> h; vector<Floor> fl; vector<Room> r; vector<Student> s;
         vector<Allocation> a; vector<Fee> f; vector<Payment> p; vector<Maintenance> m;
 
         bool okH = loadText(dir + "/hostels.txt", h, [](const string& line) {
             auto v = splitPipe(line, 5);
             return Hostel(v[0], v[1], v[2], v[3], stoi(v[4]));
+        });
+        bool okFl = loadText(dir + "/floors.txt", fl, [](const string& line) {
+            auto v = splitPipe(line, 4);
+            return Floor(v[0], v[1], stoi(v[2]), v[3]);
         });
         bool okR = loadText(dir + "/rooms.txt", r, [](const string& line) {
             auto v = splitPipe(line, 8);
@@ -268,13 +277,14 @@ public:
         });
 
         if (okH) mgr.setHostels(h);
+        if (okFl) mgr.setFloors(fl);
         if (okR) mgr.setRooms(r);
         if (okS) mgr.setStudents(s);
         if (okA) mgr.setAllocations(a);
         if (okF) mgr.setFees(f);
         if (okP) mgr.setPayments(p);
         if (okM) mgr.setComplaints(m);
-        return okH || okR || okS || okA || okF || okP || okM;
+        return okH || okFl || okR || okS || okA || okF || okP || okM;
     }
 
     static void saveAllBinary(const HostelManager& mgr, const string& dir = "data")
@@ -285,6 +295,11 @@ public:
             writeStringBinary(o, h.getHostelId()); writeStringBinary(o, h.getHostelName());
             writeStringBinary(o, h.getBlockName()); writeStringBinary(o, h.getAddress());
             writeVal(o, h.getTotalFloors());
+        });
+
+        saveBinary(mgr.getFloors(), dir + "/floors.dat", [](ofstream& o, const Floor& f) {
+            writeStringBinary(o, f.getFloorId()); writeStringBinary(o, f.getHostelId());
+            writeVal(o, f.getFloorNumber()); writeStringBinary(o, f.getFloorName());
         });
 
         saveBinary(mgr.getRooms(), dir + "/rooms.dat", [](ofstream& o, const Room& r) {
@@ -333,7 +348,7 @@ public:
 
     static bool loadAllBinary(HostelManager& mgr, const string& dir = "data")
     {
-        vector<Hostel> h; vector<Room> r; vector<Student> s;
+        vector<Hostel> h; vector<Floor> fl; vector<Room> r; vector<Student> s;
         vector<Allocation> a; vector<Fee> f; vector<Payment> p; vector<Maintenance> m;
 
         bool okH = loadBinary(dir + "/hostels.dat", h, [](ifstream& in) {
@@ -341,6 +356,12 @@ public:
                    blk = readStringBinary(in), addr = readStringBinary(in);
             int floors = readVal<int>(in, "totalFloors");
             return Hostel(id, name, blk, addr, floors);
+        });
+        bool okFl = loadBinary(dir + "/floors.dat", fl, [](ifstream& in) {
+            string fId = readStringBinary(in), hId = readStringBinary(in);
+            int fNum = readVal<int>(in, "floorNumber");
+            string fName = readStringBinary(in);
+            return Floor(fId, hId, fNum, fName);
         });
         bool okR = loadBinary(dir + "/rooms.dat", r, [](ifstream& in) {
             string rId = readStringBinary(in), hId = readStringBinary(in);
@@ -390,13 +411,14 @@ public:
         });
 
         if (okH) mgr.setHostels(h);
+        if (okFl) mgr.setFloors(fl);
         if (okR) mgr.setRooms(r);
         if (okS) mgr.setStudents(s);
         if (okA) mgr.setAllocations(a);
         if (okF) mgr.setFees(f);
         if (okP) mgr.setPayments(p);
         if (okM) mgr.setComplaints(m);
-        return okH || okR || okS || okA || okF || okP || okM;
+        return okH || okFl || okR || okS || okA || okF || okP || okM;
     }
 };
 

@@ -15,6 +15,7 @@
 #include "../DataDesign/Person.h"
 #include "../DataDesign/Student.h"
 #include "../DataDesign/Hostel.h"
+#include "../DataDesign/Floor.h"
 #include "../DataDesign/Room.h"
 #include "../DataDesign/Allocation.h"
 #include "../DataDesign/Fee.h"
@@ -60,6 +61,7 @@ class HostelManager
 private:
     vector<Student> students;
     vector<Hostel> hostels;
+    vector<Floor> floors;
     vector<Room> rooms;
     vector<Allocation> allocations;
     vector<Fee> fees;
@@ -204,6 +206,26 @@ public:
     const Hostel* findHostelById(const string& id) const
     {
         return findById(hostels, id, [](const Hostel& h) { return h.getHostelId(); });
+    }
+
+    Floor* findFloorById(const string& id)
+    {
+        return findById(floors, id, [](const Floor& f) { return f.getFloorId(); });
+    }
+
+    const Floor* findFloorById(const string& id) const
+    {
+        return findById(floors, id, [](const Floor& f) { return f.getFloorId(); });
+    }
+
+    const Floor* findFloorByHostelAndNumber(const string& hostelId, int floorNumber) const
+    {
+        for (const auto& f : floors)
+        {
+            if (f.getHostelId() == hostelId && f.getFloorNumber() == floorNumber)
+                return &f;
+        }
+        return nullptr;
     }
 
     Room* findRoomById(const string& id)
@@ -362,6 +384,148 @@ public:
             [](const Hostel& h) { h.displayHostel(); });
     }
 
+    void updateHostel(const string& id, const string& newName, const string& newBlock,
+                      const string& newAddress, int newTotalFloors)
+    {
+        Hostel* h = findHostelById(id);
+        if (h == nullptr)
+            throw invalid_argument("Hostel ID does not exist.");
+
+        if (newName.empty() || newBlock.empty() || newAddress.empty() || newTotalFloors <= 0)
+            throw invalid_argument("Invalid hostel details. Mandatory fields and positive floor count are required.");
+
+        for (const auto& f : floors)
+        {
+            if (f.getHostelId() == id && f.getFloorNumber() > newTotalFloors)
+                throw invalid_argument("Total floors cannot be less than an existing registered floor number.");
+        }
+        for (const auto& r : rooms)
+        {
+            if (r.getHostelId() == id && r.getFloorNumber() > newTotalFloors)
+                throw invalid_argument("Total floors cannot be less than an existing room's floor number.");
+        }
+
+        h->setHostelName(newName);
+        h->setBlockName(newBlock);
+        h->setAddress(newAddress);
+        h->setTotalFloors(newTotalFloors);
+        recordAction("Updated hostel " + id);
+        cout << "Hostel updated successfully.\n";
+    }
+
+    void deleteHostel(const string& id)
+    {
+        Hostel* h = findHostelById(id);
+        if (h == nullptr)
+            throw invalid_argument("Hostel ID does not exist.");
+
+        for (const auto& f : floors)
+        {
+            if (f.getHostelId() == id)
+                throw invalid_argument("Cannot delete hostel while floors exist under it.");
+        }
+        for (const auto& r : rooms)
+        {
+            if (r.getHostelId() == id)
+                throw invalid_argument("Cannot delete hostel while rooms exist under it.");
+        }
+
+        hostels.erase(remove_if(hostels.begin(), hostels.end(),
+            [&id](const Hostel& item) { return item.getHostelId() == id; }), hostels.end());
+        recordAction("Deleted hostel " + id);
+        cout << "Hostel deleted successfully.\n";
+    }
+
+    // ================= FLOOR MANAGEMENT =================
+
+    void addFloor(const Floor& floorObj)
+    {
+        if (!floorObj.isValid())
+            throw invalid_argument("Invalid floor details. Mandatory fields and positive floor number are required.");
+
+        const Hostel* hostel = findHostelById(floorObj.getHostelId());
+        if (hostel == nullptr)
+            throw invalid_argument("Referenced Hostel ID does not exist.");
+
+        if (floorObj.getFloorNumber() > hostel->getTotalFloors())
+            throw invalid_argument("Floor number exceeds hostel's total floors.");
+
+        if (findFloorById(floorObj.getFloorId()) != nullptr)
+            throw invalid_argument("Floor ID already exists.");
+
+        if (findFloorByHostelAndNumber(floorObj.getHostelId(), floorObj.getFloorNumber()) != nullptr)
+            throw invalid_argument("Floor number already exists for this hostel.");
+
+        floors.push_back(floorObj);
+        recordAction("Added floor " + floorObj.getFloorId());
+        cout << "Floor registered successfully.\n";
+    }
+
+    void searchFloor(const string& id) const
+    {
+        printFoundOrMissing(findFloorById(id), "Floor not found.",
+            [](const Floor& f) { f.displayFloor(); });
+    }
+
+    void displayAllFloors() const
+    {
+        printAllOrEmpty(floors, "No floors registered.",
+            [](const Floor& f) { f.displayFloor(); });
+    }
+
+    void updateFloor(const string& id, int newFloorNumber, const string& newFloorName)
+    {
+        Floor* f = findFloorById(id);
+        if (f == nullptr)
+            throw invalid_argument("Floor ID does not exist.");
+
+        if (newFloorNumber <= 0 || newFloorName.empty())
+            throw invalid_argument("Invalid floor details.");
+
+        const Hostel* hostel = findHostelById(f->getHostelId());
+        if (hostel != nullptr && newFloorNumber > hostel->getTotalFloors())
+            throw invalid_argument("Floor number exceeds hostel's total floors.");
+
+        for (const auto& other : floors)
+        {
+            if (other.getFloorId() != id && other.getHostelId() == f->getHostelId() &&
+                other.getFloorNumber() == newFloorNumber)
+                throw invalid_argument("Floor number already exists for this hostel.");
+        }
+
+        if (newFloorNumber != f->getFloorNumber())
+        {
+            for (const auto& r : rooms)
+            {
+                if (r.getHostelId() == f->getHostelId() && r.getFloorNumber() == f->getFloorNumber())
+                    throw invalid_argument("Cannot change floor number while rooms exist on this floor.");
+            }
+        }
+
+        f->setFloorNumber(newFloorNumber);
+        f->setFloorName(newFloorName);
+        recordAction("Updated floor " + id);
+        cout << "Floor updated successfully.\n";
+    }
+
+    void deleteFloor(const string& id)
+    {
+        Floor* f = findFloorById(id);
+        if (f == nullptr)
+            throw invalid_argument("Floor ID does not exist.");
+
+        for (const auto& r : rooms)
+        {
+            if (r.getHostelId() == f->getHostelId() && r.getFloorNumber() == f->getFloorNumber())
+                throw invalid_argument("Cannot delete floor while rooms exist on it.");
+        }
+
+        floors.erase(remove_if(floors.begin(), floors.end(),
+            [&id](const Floor& item) { return item.getFloorId() == id; }), floors.end());
+        recordAction("Deleted floor " + id);
+        cout << "Floor deleted successfully.\n";
+    }
+
     // ================= ROOM MANAGEMENT =================
 
     void addRoom(const Room& room)
@@ -375,6 +539,19 @@ public:
 
         if (room.getFloorNumber() > hostel->getTotalFloors())
             throw invalid_argument("Floor number exceeds hostel's total floors.");
+
+        bool hasRegisteredFloors = false;
+        for (const auto& f : floors)
+        {
+            if (f.getHostelId() == room.getHostelId())
+            {
+                hasRegisteredFloors = true;
+                break;
+            }
+        }
+        if (hasRegisteredFloors &&
+            findFloorByHostelAndNumber(room.getHostelId(), room.getFloorNumber()) == nullptr)
+            throw invalid_argument("Floor number is not registered for this hostel.");
 
         if (registeredRoomIds.find(room.getRoomId()) != registeredRoomIds.end() ||
             findRoomById(room.getRoomId()) != nullptr)
@@ -424,6 +601,61 @@ public:
         r->setStatus(newStatus);
         recordAction("Updated room " + roomId + " status to " + newStatus);
         cout << "Room status updated successfully.\n";
+    }
+
+    void updateRoom(const string& roomId, const string& newType, int newCapacity,
+                    const string& newFacilities, const string& newStatus)
+    {
+        Room* r = findRoomById(roomId);
+        if (r == nullptr)
+            throw invalid_argument("Room ID does not exist.");
+
+        if (newType.empty() || newFacilities.empty() || newCapacity <= 0)
+            throw invalid_argument("Invalid room details.");
+
+        if (newStatus != "Available" && newStatus != "Occupied" && newStatus != "Maintenance")
+            throw invalid_argument("Invalid room status. Use Available, Occupied, or Maintenance.");
+
+        int occupied = getOccupiedBedCount(roomId);
+        if (newCapacity < occupied)
+            throw invalid_argument("New capacity cannot be less than currently occupied beds.");
+        if (newStatus == "Maintenance" && occupied > 0)
+            throw invalid_argument("Cannot mark room as Maintenance while active students occupy it.");
+        if (newStatus == "Available" && occupied >= newCapacity)
+            throw invalid_argument("Cannot mark a full room as Available.");
+        if (newStatus == "Occupied" && occupied == 0)
+            throw invalid_argument("Cannot mark an empty room as Occupied without active allocations.");
+
+        r->setRoomType(newType);
+        r->setCapacity(newCapacity);
+        r->setFacilities(newFacilities);
+        r->setStatus(newStatus);
+        recordAction("Updated room " + roomId);
+        cout << "Room updated successfully.\n";
+    }
+
+    void deleteRoom(const string& roomId)
+    {
+        Room* r = findRoomById(roomId);
+        if (r == nullptr)
+            throw invalid_argument("Room ID does not exist.");
+
+        for (const auto& a : allocations)
+        {
+            if (a.getRoomId() == roomId && (a.getStatus() == "Pending" || a.getStatus() == "Active"))
+                throw invalid_argument("Cannot delete room with Pending or Active allocations.");
+        }
+        for (const auto& c : complaints)
+        {
+            if (c.getRoomId() == roomId && c.getStatus() != "Completed")
+                throw invalid_argument("Cannot delete room with open maintenance complaints.");
+        }
+
+        rooms.erase(remove_if(rooms.begin(), rooms.end(),
+            [&roomId](const Room& item) { return item.getRoomId() == roomId; }), rooms.end());
+        registeredRoomIds.erase(roomId);
+        recordAction("Deleted room " + roomId);
+        cout << "Room deleted successfully.\n";
     }
 
     // ================= ALLOCATION MANAGEMENT =================
@@ -1390,6 +1622,7 @@ public:
 
     const vector<Student>& getStudents() const { return students; }
     const vector<Hostel>& getHostels() const { return hostels; }
+    const vector<Floor>& getFloors() const { return floors; }
     const vector<Room>& getRooms() const { return rooms; }
     const vector<Allocation>& getAllocations() const { return allocations; }
     const vector<Fee>& getFees() const { return fees; }
@@ -1398,6 +1631,7 @@ public:
 
     void setStudents(const vector<Student>& data) { students = data; rebuildIndexes(); }
     void setHostels(const vector<Hostel>& data) { hostels = data; rebuildIndexes(); }
+    void setFloors(const vector<Floor>& data) { floors = data; rebuildIndexes(); }
     void setRooms(const vector<Room>& data) { rooms = data; rebuildIndexes(); }
     void setAllocations(const vector<Allocation>& data) { allocations = data; rebuildIndexes(); }
     void setFees(const vector<Fee>& data) { fees = data; rebuildIndexes(); }

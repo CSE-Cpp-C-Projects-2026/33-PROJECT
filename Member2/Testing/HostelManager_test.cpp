@@ -334,6 +334,30 @@ int main()
     filesystem::remove_all(testDataDir);
     cout << "[PASS] TC25: Binary save/load and monetary precision verified.\n";
 
+    // Additional verification: Floor management + Hostel/Room update & safe delete
+    {
+        HostelManager crudMgr;
+        crudMgr.addHostel(Hostel("H201", "Girls Hostel", "Block B", "North Campus", 2));
+        crudMgr.updateHostel("H201", "Girls Hostel Annex", "Block B", "North Campus", 3);
+        crudMgr.addFloor(Floor("FL1", "H201", 1, "Ground Floor"));
+        crudMgr.addFloor(Floor("FL2", "H201", 2, "First Floor"));
+        crudMgr.updateFloor("FL2", 2, "Second Level");
+        crudMgr.addRoom(Room("R201", "H201", 1, 101, "Single", 1, "Fan", "Available"));
+        crudMgr.updateRoom("R201", "Single AC", 1, "AC, Fan", "Available");
+
+        // Safe delete checks: cannot delete floor/hostel with rooms
+        bool safeDeleteBlocked = false;
+        try { crudMgr.deleteFloor("FL1"); } catch (const invalid_argument&) { safeDeleteBlocked = true; }
+        assert(safeDeleteBlocked);
+
+        crudMgr.deleteRoom("R201");
+        crudMgr.deleteFloor("FL1");
+        crudMgr.deleteFloor("FL2");
+        crudMgr.deleteHostel("H201");
+        assert(crudMgr.getHostels().empty() && crudMgr.getFloors().empty() && crudMgr.getRooms().empty());
+        cout << "[PASS] Hostel, Floor, and Room CRUD + safe delete verified.\n";
+    }
+
     cout << "\nALL TC01-TC25 AUTOMATED ASSERTIONS PASSED SUCCESSFULLY!\n";
     return 0;
 }
