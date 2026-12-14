@@ -179,113 +179,40 @@ public:
             printFn(*it);
     }
 
-    Student* findStudentById(const string& id)
-    {
-        return findById(students, id, [](const Student& s) { return s.getStudentId(); });
-    }
-
-    const Student* findStudentById(const string& id) const
-    {
-        return findById(students, id, [](const Student& s) { return s.getStudentId(); });
-    }
-
-    bool tryGetStudent(const string& id, Student& outStudent) const
-    {
+    Student* findStudentById(const string& id) { return findById(students, id, [](const Student& s) { return s.getStudentId(); }); }
+    const Student* findStudentById(const string& id) const { return findById(students, id, [](const Student& s) { return s.getStudentId(); }); }
+    bool tryGetStudent(const string& id, Student& outStudent) const {
         const Student* found = findStudentById(id);
-        if (found == nullptr)
-            return false;
+        if (!found) return false;
         outStudent = *found;
         return true;
     }
 
-    Hostel* findHostelById(const string& id)
-    {
-        return findById(hostels, id, [](const Hostel& h) { return h.getHostelId(); });
-    }
+    Hostel* findHostelById(const string& id) { return findById(hostels, id, [](const Hostel& h) { return h.getHostelId(); }); }
+    const Hostel* findHostelById(const string& id) const { return findById(hostels, id, [](const Hostel& h) { return h.getHostelId(); }); }
+    Floor* findFloorById(const string& id) { return findById(floors, id, [](const Floor& f) { return f.getFloorId(); }); }
+    const Floor* findFloorById(const string& id) const { return findById(floors, id, [](const Floor& f) { return f.getFloorId(); }); }
 
-    const Hostel* findHostelById(const string& id) const
-    {
-        return findById(hostels, id, [](const Hostel& h) { return h.getHostelId(); });
-    }
-
-    Floor* findFloorById(const string& id)
-    {
-        return findById(floors, id, [](const Floor& f) { return f.getFloorId(); });
-    }
-
-    const Floor* findFloorById(const string& id) const
-    {
-        return findById(floors, id, [](const Floor& f) { return f.getFloorId(); });
-    }
-
-    const Floor* findFloorByHostelAndNumber(const string& hostelId, int floorNumber) const
-    {
+    const Floor* findFloorByHostelAndNumber(const string& hostelId, int floorNumber) const {
         for (const auto& f : floors)
-        {
-            if (f.getHostelId() == hostelId && f.getFloorNumber() == floorNumber)
-                return &f;
-        }
+            if (f.getHostelId() == hostelId && f.getFloorNumber() == floorNumber) return &f;
         return nullptr;
     }
 
-    Room* findRoomById(const string& id)
-    {
-        return findById(rooms, id, [](const Room& r) { return r.getRoomId(); });
-    }
+    Room* findRoomById(const string& id) { return findById(rooms, id, [](const Room& r) { return r.getRoomId(); }); }
+    const Room* findRoomById(const string& id) const { return findById(rooms, id, [](const Room& r) { return r.getRoomId(); }); }
+    Allocation* findAllocationById(const string& id) { return findById(allocations, id, [](const Allocation& a) { return a.getAllocationId(); }); }
+    const Allocation* findAllocationById(const string& id) const { return findById(allocations, id, [](const Allocation& a) { return a.getAllocationId(); }); }
+    Fee* findFeeById(const string& id) { return findById(fees, id, [](const Fee& f) { return f.getFeeId(); }); }
+    const Fee* findFeeById(const string& id) const { return findById(fees, id, [](const Fee& f) { return f.getFeeId(); }); }
+    Payment* findPaymentById(const string& id) { return findById(payments, id, [](const Payment& p) { return p.getPaymentId(); }); }
+    const Payment* findPaymentById(const string& id) const { return findById(payments, id, [](const Payment& p) { return p.getPaymentId(); }); }
+    Maintenance* findMaintenanceById(const string& id) { return findById(complaints, id, [](const Maintenance& m) { return m.getComplaintId(); }); }
+    const Maintenance* findMaintenanceById(const string& id) const { return findById(complaints, id, [](const Maintenance& m) { return m.getComplaintId(); }); }
 
-    const Room* findRoomById(const string& id) const
-    {
-        return findById(rooms, id, [](const Room& r) { return r.getRoomId(); });
-    }
-
-    Allocation* findAllocationById(const string& id)
-    {
-        return findById(allocations, id, [](const Allocation& a) { return a.getAllocationId(); });
-    }
-
-    const Allocation* findAllocationById(const string& id) const
-    {
-        return findById(allocations, id, [](const Allocation& a) { return a.getAllocationId(); });
-    }
-
-    Fee* findFeeById(const string& id)
-    {
-        return findById(fees, id, [](const Fee& f) { return f.getFeeId(); });
-    }
-
-    const Fee* findFeeById(const string& id) const
-    {
-        return findById(fees, id, [](const Fee& f) { return f.getFeeId(); });
-    }
-
-    Payment* findPaymentById(const string& id)
-    {
-        return findById(payments, id, [](const Payment& p) { return p.getPaymentId(); });
-    }
-
-    const Payment* findPaymentById(const string& id) const
-    {
-        return findById(payments, id, [](const Payment& p) { return p.getPaymentId(); });
-    }
-
-    Maintenance* findMaintenanceById(const string& id)
-    {
-        return findById(complaints, id, [](const Maintenance& m) { return m.getComplaintId(); });
-    }
-
-    const Maintenance* findMaintenanceById(const string& id) const
-    {
-        return findById(complaints, id, [](const Maintenance& m) { return m.getComplaintId(); });
-    }
-
-    int getOccupiedBedCount(const string& roomId) const
-    {
-        return static_cast<int>(count_if(
-            allocations.begin(), allocations.end(),
-            [&roomId](const Allocation& a)
-            {
-                return a.getRoomId() == roomId && a.getStatus() == "Active";
-            }));
+    int getOccupiedBedCount(const string& roomId) const {
+        return static_cast<int>(count_if(allocations.begin(), allocations.end(),
+            [&roomId](const Allocation& a) { return a.getRoomId() == roomId && a.getStatus() == "Active"; }));
     }
 
     // ================= STUDENT MANAGEMENT =================
